@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block title %}{% if heat %}Edit Heat Number{% else %}New Heat Number{% endif %} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{% if heat %}Edit Heat Number: {{ heat.heat_number }}{% else %}New Heat Number{% endif %}</h1>
+    <a href="{{ url_for('heat_number_list') }}" class="btn btn-outline">← Back</a>
+</div>
+
+<form method="POST" enctype="multipart/form-data" class="heat-form">
+    <div class="form-section">
+        <h2>Heat Number Information</h2>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="heat_number">Heat Number *</label>
+                <input type="text" id="heat_number" name="heat_number" required
+                       value="{{ heat.heat_number if heat else '' }}"
+                       placeholder="Enter heat number from mill cert">
+            </div>
+            
+            <div class="form-group">
+                <label for="material_description">Material Description</label>
+                <input type="text" id="material_description" name="material_description"
+                       value="{{ heat.material_description if heat else '' }}"
+                       placeholder="e.g., A36 Steel Plate 1/2&quot; x 4' x 8'">
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="job_id">Assigned to Job</label>
+                <select id="job_id" name="job_id">
+                    <option value="">Not assigned to job</option>
+                    {% for job in jobs %}
+                    <option value="{{ job.id }}" {% if heat and heat.job_id == job.id %}selected{% endif %}>
+                        #{{ job.number }}{{ job.addendum }} - {{ job.description or 'No description' }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="bol_id">From BoL</label>
+                <select id="bol_id" name="bol_id">
+                    <option value="">Not linked to BoL</option>
+                    {% for bol in bols %}
+                    <option value="{{ bol.id }}" {% if heat and heat.bol_id == bol.id %}selected{% endif %}
+                            {% if preselect_bol and bol.id == preselect_bol %}selected{% endif %}>
+                        {{ bol.bol_number }} ({{ bol.ship_date or 'No date' }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label for="vendor_id">Source Vendor</label>
+            <select id="vendor_id" name="vendor_id">
+                <option value="">Select vendor...</option>
+                {% for vendor in vendors %}
+                <option value="{{ vendor.id }}" {% if heat and heat.vendor_id == vendor.id %}selected{% endif %}>
+                    {{ vendor.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="form-group">
+            <label for="weight">Weight (lbs)</label>
+            <input type="number" id="weight" name="weight" step="0.01"
+                   value="{{ heat.weight if heat else '' }}">
+        </div>
+        
+        <div class="form-group">
+            <label for="country_of_origin">Country of Origin</label>
+            <input type="text" id="country_of_origin" name="country_of_origin"
+                   value="{{ heat.country_of_origin if heat else 'USA' }}"
+                   placeholder="USA">
+            <small class="form-help">Required for Made in America certification</small>
+        </div>
+    </div>
+    
+    <div class="form-section">
+        <h2>Mill Certificate</h2>
+        
+        <div class="form-group">
+            <label for="mill_cert">Upload Mill Cert (PDF or Image)</label>
+            <input type="file" id="mill_cert" name="mill_cert" accept=".pdf,.png,.jpg,.jpeg">
+            {% if heat and heat.mill_cert_path %}
+            <div class="current-cert">
+                <p>Current: <a href="{{ url_for('static', filename='uploads/' + heat.mill_cert_path) }}" target="_blank">{{ heat.mill_cert_path }}</a></p>
+                <label class="checkbox-label">
+                    <input type="checkbox" name="remove_cert" value="1">
+                    <span>Remove current certificate</span>
+                </label>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    
+    {% if heat %}
+    <div class="form-section">
+        <h2>Update Reason</h2>
+        <div class="form-group">
+            <label for="change_reason">Reason for Change *</label>
+            <select id="change_reason" name="change_reason" required>
+                <option value="">Select reason...</option>
+                <option value="correction">Correction - Wrong heat number entered</option>
+                <option value="mill_error">Mill Error - Vendor sent wrong cert</option>
+                <option value="material_swap">Material Swap - Different material used</option>
+                <option value="cert_update">Certificate Update - New/revised cert received</option>
+                <option value="job_reassign">Job Reassignment - Material moved to different job</option>
+                <option value="other">Other</option>
+            </select>
+        </div>
+        
+        <div class="form-group">
+            <label for="change_notes">Additional Notes</label>
+            <textarea id="change_notes" name="change_notes" rows="3" placeholder="Explain the change..."></textarea>
+        </div>
+    </div>
+    {% endif %}
+    
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-lg">
+            {% if heat %}Update Heat Number{% else %}Add Heat Number{% endif %}
+        </button>
+        <a href="{{ url_for('heat_number_list') }}" class="btn btn-outline btn-lg">Cancel</a>
+    </div>
+</form>
+
+<style>
+.current-cert {
+    margin-top: 15px;
+    padding: 15px;
+    background: var(--gray-100);
+    border-radius: var(--border-radius);
+}
+
+.current-cert p {
+    margin-bottom: 10px;
+}
+</style>
+{% endblock %}

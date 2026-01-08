@@ -1,0 +1,901 @@
+{% extends "base.html" %}
+
+{% block title %}{% if truck %}Edit Truck{% else %}Arrange Shipping{% endif %} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{% if truck %}Edit Scheduled Truck{% else %}🚚 Arrange Shipping{% endif %}</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('shipping_calendar') }}" class="btn btn-outline">📅 View Calendar</a>
+        <a href="{{ url_for('truck_list') }}" class="btn btn-outline">← Back to Trucks</a>
+    </div>
+</div>
+
+<form method="POST" class="truck-form" id="truck-form">
+    <!-- Basic Information -->
+    <div class="form-section">
+        <h2>Truck Information</h2>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="truck_type">Shipment Type *</label>
+                <select id="truck_type" name="truck_type" required onchange="updateFormForType()">
+                    <option value="">Select type...</option>
+                    <option value="material_delivery" {% if truck and truck.truck_type == 'material_delivery' %}selected{% endif %}>
+                        📦 Material Delivery (Inbound)
+                    </option>
+                    <option value="inter_site" {% if truck and truck.truck_type == 'inter_site' %}selected{% endif %}>
+                        🔄 Inter-site Transfer (SG ↔ WW)
+                    </option>
+                    <option value="galvanizing" {% if truck and truck.truck_type == 'galvanizing' %}selected{% endif %}>
+                        🔥 Galvanizing Trip
+                    </option>
+                    <option value="customer_delivery" {% if truck and truck.truck_type == 'customer_delivery' %}selected{% endif %}>
+                        🏢 Customer Delivery (Outbound)
+                    </option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="direction">Direction *</label>
+                <select id="direction" name="direction" required>
+                    <option value="inbound" {% if truck and truck.direction == 'inbound' %}selected{% endif %}>⬇️ Inbound (Arriving)</option>
+                    <option value="outbound" {% if truck and truck.direction == 'outbound' %}selected{% endif %}>⬆️ Outbound (Departing)</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="scheduled_date">Scheduled Date *</label>
+                <input type="date" id="scheduled_date" name="scheduled_date" required
+                       value="{{ truck.scheduled_date if truck else today }}">
+            </div>
+            
+            <div class="form-group">
+                <label for="time_window">Time Window *</label>
+                <select id="time_window" name="time_window" required>
+                    <option value="morning" {% if truck and truck.time_window == 'morning' %}selected{% endif %}>Morning (6am - 12pm)</option>
+                    <option value="afternoon" {% if truck and truck.time_window == 'afternoon' %}selected{% endif %}>Afternoon (12pm - 5pm)</option>
+                    <option value="evening" {% if truck and truck.time_window == 'evening' %}selected{% endif %}>Evening (5pm - 9pm)</option>
+                    <option value="overnight" {% if truck and truck.time_window == 'overnight' %}selected{% endif %}>Overnight</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="estimated_time">Estimated Time</label>
+                <input type="time" id="estimated_time" name="estimated_time"
+                       value="{{ truck.estimated_time if truck else '' }}">
+            </div>
+        </div>
+    </div>
+    
+    <!-- Carrier Information -->
+    <div class="form-section">
+        <h2>Carrier / Driver</h2>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="carrier_type">Carrier Type</label>
+                <select id="carrier_type" name="carrier_type">
+                    <option value="">Select...</option>
+                    <option value="private_company" {% if truck and truck.carrier_type == 'private_company' %}selected{% endif %}>Private Shipping Company</option>
+                    <option value="private_trucker" {% if truck and truck.carrier_type == 'private_trucker' %}selected{% endif %}>Private Trucker</option>
+                    <option value="customer" {% if truck and truck.carrier_type == 'customer' %}selected{% endif %}>Customer Pickup/Delivery</option>
+                    <option value="vendor" {% if truck and truck.carrier_type == 'vendor' %}selected{% endif %}>Vendor</option>
+                    <option value="galvanizer" {% if truck and truck.carrier_type == 'galvanizer' %}selected{% endif %}>Galvanizer</option>
+                    <option value="lax_internal" {% if truck and truck.carrier_type == 'lax_internal' %}selected{% endif %}>LaX Company Vehicle</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="carrier_id">Known Carrier</label>
+                <select id="carrier_id" name="carrier_id">
+                    <option value="">Select or enter manually below...</option>
+                    {% for carrier in carriers %}
+                    <option value="{{ carrier.id }}" {% if truck and truck.carrier_id == carrier.id %}selected{% endif %}>
+                        {{ carrier.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="carrier_name">Or Enter Carrier Name</label>
+                <input type="text" id="carrier_name" name="carrier_name"
+                       value="{{ truck.carrier_name if truck else '' }}"
+                       placeholder="If not in list above">
+            </div>
+        </div>
+        
+        <!-- Galvanizer Selection (shown for galvanizing type) -->
+        <div class="form-row galvanizer-row" id="galvanizer-row" style="display: none;">
+            <div class="form-group">
+                <label for="galvanizer_vendor_id">Galvanizer</label>
+                <select id="galvanizer_vendor_id" name="galvanizer_vendor_id">
+                    <option value="">Select galvanizer...</option>
+                    {% for galv in galvanizers %}
+                    <option value="{{ galv.id }}" {% if truck and truck.galvanizer_vendor_id == galv.id %}selected{% endif %}>
+                        {{ galv.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Route / Stops Section -->
+    <div class="form-section">
+        <h2>Route</h2>
+        <p class="form-help">Define the pickup and delivery stops. Add intermediate stops if needed.</p>
+        
+        <div id="stops-container">
+            <!-- Stop 1: Origin -->
+            <div class="stop-card" data-stop-index="0">
+                <div class="stop-header">
+                    <span class="stop-number">1</span>
+                    <span class="stop-label">Pickup / Origin</span>
+                </div>
+                <div class="stop-body">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Location Type *</label>
+                            <select name="stops[0][location_type]" class="location-type-select" required onchange="toggleAddressFields(this)">
+                                <option value="site_sg">🏭 Spring Grove, MN (SG)</option>
+                                <option value="site_ww">🏭 Westby, WI (WW)</option>
+                                <option value="vendor">📦 Vendor / Supplier</option>
+                                <option value="galvanizer">🔥 Galvanizer</option>
+                                <option value="customer">🏢 Customer</option>
+                                <option value="other">📍 Other Location</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Action</label>
+                            <select name="stops[0][action]">
+                                <option value="pickup" selected>Pickup</option>
+                                <option value="dropoff">Dropoff</option>
+                                <option value="both">Both (Pickup & Dropoff)</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="address-fields">
+                        <div class="form-group full-width">
+                            <label>Location / Company Name</label>
+                            <input type="text" name="stops[0][location_name]" placeholder="Company or location name">
+                        </div>
+                        <div class="form-group full-width">
+                            <label>Street Address</label>
+                            <input type="text" name="stops[0][street]" placeholder="123 Main Street">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>City</label>
+                                <input type="text" name="stops[0][city]" placeholder="City">
+                            </div>
+                            <div class="form-group" style="max-width: 100px;">
+                                <label>State</label>
+                                <input type="text" name="stops[0][state]" placeholder="MN" maxlength="2" style="text-transform: uppercase;">
+                            </div>
+                            <div class="form-group" style="max-width: 120px;">
+                                <label>ZIP</label>
+                                <input type="text" name="stops[0][zip]" placeholder="55555">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Stop Notes</label>
+                        <input type="text" name="stops[0][notes]" placeholder="Loading dock #, contact name, special instructions...">
+                    </div>
+                    
+                    <!-- Jobs for this stop -->
+                    <div class="stop-jobs">
+                        <label>Jobs to LOAD at this stop:</label>
+                        <div class="job-chips" data-stop="0" data-action="pickup">
+                            <span class="job-chip-placeholder">Click "Assign Jobs" below to add</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Intermediate Stops Container -->
+            <div id="intermediate-stops"></div>
+            
+            <!-- Stop 2: Destination -->
+            <div class="stop-card" data-stop-index="1">
+                <div class="stop-header">
+                    <span class="stop-number" id="dest-stop-number">2</span>
+                    <span class="stop-label">Dropoff / Destination</span>
+                </div>
+                <div class="stop-body">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Location Type *</label>
+                            <select name="stops[1][location_type]" class="location-type-select" required onchange="toggleAddressFields(this)">
+                                <option value="site_sg">🏭 Spring Grove, MN (SG)</option>
+                                <option value="site_ww">🏭 Westby, WI (WW)</option>
+                                <option value="vendor">📦 Vendor / Supplier</option>
+                                <option value="galvanizer">🔥 Galvanizer</option>
+                                <option value="customer" selected>🏢 Customer</option>
+                                <option value="other">📍 Other Location</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Action</label>
+                            <select name="stops[1][action]">
+                                <option value="pickup">Pickup</option>
+                                <option value="dropoff" selected>Dropoff</option>
+                                <option value="both">Both (Pickup & Dropoff)</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="address-fields">
+                        <div class="form-group full-width">
+                            <label>Location / Company Name</label>
+                            <input type="text" name="stops[1][location_name]" placeholder="Company or location name">
+                        </div>
+                        <div class="form-group full-width">
+                            <label>Street Address</label>
+                            <input type="text" name="stops[1][street]" placeholder="123 Main Street">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>City</label>
+                                <input type="text" name="stops[1][city]" placeholder="City">
+                            </div>
+                            <div class="form-group" style="max-width: 100px;">
+                                <label>State</label>
+                                <input type="text" name="stops[1][state]" placeholder="MN" maxlength="2" style="text-transform: uppercase;">
+                            </div>
+                            <div class="form-group" style="max-width: 120px;">
+                                <label>ZIP</label>
+                                <input type="text" name="stops[1][zip]" placeholder="55555">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Stop Notes</label>
+                        <input type="text" name="stops[1][notes]" placeholder="Delivery contact, gate code, special instructions...">
+                    </div>
+                    
+                    <!-- Jobs for this stop -->
+                    <div class="stop-jobs">
+                        <label>Jobs to UNLOAD at this stop:</label>
+                        <div class="job-chips" data-stop="1" data-action="dropoff">
+                            <span class="job-chip-placeholder">Click "Assign Jobs" below to add</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="add-stop-btn-container">
+            <button type="button" class="btn btn-outline" onclick="addIntermediateStop()">
+                ➕ Add Intermediate Stop
+            </button>
+        </div>
+    </div>
+    
+    <!-- Jobs Assignment Section -->
+    <div class="form-section">
+        <h2>Assign Jobs to Truck</h2>
+        <p class="form-help">Select jobs, then assign them to pickup/dropoff stops above.</p>
+        
+        <div class="job-assignment-container">
+            <div class="job-search-box">
+                <input type="text" id="job-search" placeholder="🔍 Search jobs by number, customer, or description..." onkeyup="filterJobs()">
+            </div>
+            
+            <div class="jobs-grid" id="jobs-grid">
+                {% for job in available_jobs %}
+                <div class="job-select-card" data-job-id="{{ job.id }}" data-job-number="{{ job.number }}{{ job.addendum }}" onclick="toggleJobSelection(this)">
+                    <div class="job-select-check">☐</div>
+                    <div class="job-select-info">
+                        <strong>#{{ job.number }}{{ job.addendum }}</strong>
+                        <span class="job-customer">{{ job.customer_name or 'No customer' }}</span>
+                        <span class="job-desc">{{ job.description[:50] if job.description else 'No description' }}{% if job.description and job.description|length > 50 %}...{% endif %}</span>
+                    </div>
+                    <div class="job-select-meta">
+                        <span class="location-badge">{{ job.location }}</span>
+                        {% if job.current_ship_date %}<span class="ship-date">Ships: {{ job.current_ship_date }}</span>{% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            
+            <div class="selected-jobs-summary" id="selected-jobs-summary" style="display: none;">
+                <h4>Selected Jobs: <span id="selected-count">0</span></h4>
+                <div class="selected-jobs-actions">
+                    <button type="button" class="btn btn-sm" onclick="assignJobsToStop('pickup')">Assign to Pickup Stop</button>
+                    <button type="button" class="btn btn-sm" onclick="assignJobsToStop('dropoff')">Assign to Dropoff Stop</button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Hidden input to store job assignments -->
+        <input type="hidden" name="job_assignments" id="job-assignments-input" value="{}">
+    </div>
+    
+    <!-- Notes -->
+    <div class="form-section">
+        <h2>Additional Notes</h2>
+        <div class="form-group">
+            <textarea name="notes" rows="3" placeholder="Special instructions, weight estimates, delivery requirements...">{{ truck.notes if truck else '' }}</textarea>
+        </div>
+    </div>
+    
+    <!-- Form Actions -->
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-lg">
+            {% if truck %}💾 Update Truck{% else %}🚚 Schedule Truck{% endif %}
+        </button>
+        <a href="{{ url_for('truck_list') }}" class="btn btn-outline btn-lg">Cancel</a>
+    </div>
+</form>
+
+<style>
+.truck-form {
+    max-width: 1000px;
+}
+
+.stop-card {
+    background: white;
+    border: 2px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    margin-bottom: 15px;
+    overflow: hidden;
+}
+
+.stop-card.intermediate {
+    border-color: var(--info);
+    border-style: dashed;
+}
+
+.stop-header {
+    background: var(--gray-100);
+    padding: 12px 15px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--gray-300);
+}
+
+.stop-number {
+    width: 28px;
+    height: 28px;
+    background: var(--maroon);
+    color: white;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 0.9em;
+}
+
+.stop-card.intermediate .stop-number {
+    background: var(--info);
+}
+
+.stop-label {
+    font-weight: 600;
+    color: var(--gray-700);
+}
+
+.stop-body {
+    padding: 15px;
+}
+
+.stop-body .form-row {
+    margin-bottom: 10px;
+}
+
+.address-fields {
+    background: var(--gray-50);
+    padding: 12px;
+    border-radius: var(--border-radius);
+    margin-bottom: 10px;
+}
+
+.address-fields .form-group {
+    margin-bottom: 8px;
+}
+
+.address-fields .form-group.full-width {
+    width: 100%;
+}
+
+.address-fields .form-row {
+    display: flex;
+    gap: 10px;
+}
+
+.address-fields .form-row .form-group {
+    flex: 1;
+}
+
+.stop-jobs {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--gray-200);
+}
+
+.stop-jobs label {
+    font-size: 0.85em;
+    color: var(--gray-600);
+    margin-bottom: 8px;
+    display: block;
+}
+
+.job-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 32px;
+    padding: 8px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+    border: 1px dashed var(--gray-300);
+}
+
+.job-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: var(--maroon);
+    color: white;
+    border-radius: 20px;
+    font-size: 0.8em;
+    font-weight: 500;
+}
+
+.job-chip .remove-chip {
+    cursor: pointer;
+    opacity: 0.7;
+}
+
+.job-chip .remove-chip:hover {
+    opacity: 1;
+}
+
+.job-chip-placeholder {
+    color: var(--gray-400);
+    font-size: 0.85em;
+    font-style: italic;
+}
+
+.add-stop-btn-container {
+    text-align: center;
+    margin: 10px 0;
+}
+
+.remove-stop-btn {
+    margin-left: auto;
+    background: none;
+    border: none;
+    color: var(--danger);
+    cursor: pointer;
+    font-size: 1.2em;
+    padding: 0 8px;
+}
+
+.remove-stop-btn:hover {
+    color: #a00;
+}
+
+/* Job Assignment Section */
+.job-assignment-container {
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    overflow: hidden;
+}
+
+.job-search-box {
+    padding: 12px;
+    background: var(--gray-50);
+    border-bottom: 1px solid var(--gray-300);
+}
+
+.job-search-box input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    font-size: 1em;
+}
+
+.jobs-grid {
+    max-height: 350px;
+    overflow-y: auto;
+    padding: 10px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 10px;
+}
+
+.job-select-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+    border: 2px solid var(--gray-200);
+    border-radius: var(--border-radius);
+    cursor: pointer;
+    transition: all 0.15s;
+    background: white;
+}
+
+.job-select-card:hover {
+    border-color: var(--maroon);
+    background: #fff8f8;
+}
+
+.job-select-card.selected {
+    border-color: var(--maroon);
+    background: #fff0f0;
+}
+
+.job-select-card.selected .job-select-check {
+    color: var(--maroon);
+}
+
+.job-select-check {
+    font-size: 1.3em;
+    color: var(--gray-400);
+}
+
+.job-select-card.selected .job-select-check::before {
+    content: '☑';
+}
+
+.job-select-card:not(.selected) .job-select-check::before {
+    content: '☐';
+}
+
+.job-select-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.job-select-info strong {
+    color: var(--maroon);
+}
+
+.job-customer {
+    font-size: 0.85em;
+    color: var(--gray-700);
+}
+
+.job-desc {
+    font-size: 0.8em;
+    color: var(--gray-500);
+}
+
+.job-select-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+}
+
+.location-badge {
+    background: var(--gray-200);
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.75em;
+    font-weight: 600;
+}
+
+.ship-date {
+    font-size: 0.75em;
+    color: var(--gray-500);
+}
+
+.selected-jobs-summary {
+    padding: 12px;
+    background: var(--maroon);
+    color: white;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.selected-jobs-summary h4 {
+    margin: 0;
+}
+
+.selected-jobs-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.selected-jobs-actions .btn {
+    background: white;
+    color: var(--maroon);
+    border: none;
+}
+
+.selected-jobs-actions .btn:hover {
+    background: var(--gray-100);
+}
+
+/* Route Arrow */
+.route-connector {
+    text-align: center;
+    padding: 5px;
+    color: var(--gray-400);
+    font-size: 1.5em;
+}
+</style>
+
+<script>
+// Track selected jobs
+let selectedJobs = new Set();
+let jobAssignments = {}; // { jobId: { pickup: stopIndex, dropoff: stopIndex } }
+let intermediateStopCount = 0;
+
+function updateFormForType() {
+    const type = document.getElementById('truck_type').value;
+    const direction = document.getElementById('direction');
+    const galvRow = document.getElementById('galvanizer-row');
+    
+    // Show/hide galvanizer selection
+    galvRow.style.display = (type === 'galvanizing') ? 'flex' : 'none';
+    
+    // Set smart defaults
+    const originSelect = document.querySelector('[name="stops[0][location_type]"]');
+    const destSelect = document.querySelector('[name="stops[1][location_type]"]');
+    
+    if (type === 'material_delivery') {
+        direction.value = 'inbound';
+        originSelect.value = 'vendor';
+        destSelect.value = 'site_sg';
+    } else if (type === 'inter_site') {
+        originSelect.value = 'site_sg';
+        destSelect.value = 'site_ww';
+    } else if (type === 'galvanizing') {
+        direction.value = 'outbound';
+        originSelect.value = 'site_sg';
+        destSelect.value = 'galvanizer';
+    } else if (type === 'customer_delivery') {
+        direction.value = 'outbound';
+        originSelect.value = 'site_sg';
+        destSelect.value = 'customer';
+    }
+    
+    toggleAddressFields(originSelect);
+    toggleAddressFields(destSelect);
+}
+
+function toggleAddressFields(selectEl) {
+    const stopCard = selectEl.closest('.stop-card');
+    const addressFields = stopCard.querySelector('.address-fields');
+    const locationType = selectEl.value;
+    
+    // For our sites, pre-fill and optionally collapse
+    if (locationType === 'site_sg') {
+        addressFields.querySelector('[name$="[location_name]"]').value = 'LaX Fabricating - Spring Grove';
+        addressFields.querySelector('[name$="[city]"]').value = 'Spring Grove';
+        addressFields.querySelector('[name$="[state]"]').value = 'MN';
+    } else if (locationType === 'site_ww') {
+        addressFields.querySelector('[name$="[location_name]"]').value = 'LaX Fabricating - Westby';
+        addressFields.querySelector('[name$="[city]"]').value = 'Westby';
+        addressFields.querySelector('[name$="[state]"]').value = 'WI';
+    }
+}
+
+function addIntermediateStop() {
+    intermediateStopCount++;
+    const container = document.getElementById('intermediate-stops');
+    const totalStops = document.querySelectorAll('.stop-card').length;
+    const newIndex = totalStops; // This will be inserted before destination
+    
+    const stopHtml = `
+        <div class="route-connector">↓</div>
+        <div class="stop-card intermediate" data-stop-index="${newIndex}">
+            <div class="stop-header">
+                <span class="stop-number">${totalStops}</span>
+                <span class="stop-label">Intermediate Stop</span>
+                <button type="button" class="remove-stop-btn" onclick="removeIntermediateStop(this)">✕</button>
+            </div>
+            <div class="stop-body">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Location Type</label>
+                        <select name="stops[${newIndex}][location_type]" class="location-type-select" onchange="toggleAddressFields(this)">
+                            <option value="site_sg">🏭 Spring Grove, MN (SG)</option>
+                            <option value="site_ww">🏭 Westby, WI (WW)</option>
+                            <option value="vendor">📦 Vendor / Supplier</option>
+                            <option value="galvanizer">🔥 Galvanizer</option>
+                            <option value="customer">🏢 Customer</option>
+                            <option value="other">📍 Other Location</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Action</label>
+                        <select name="stops[${newIndex}][action]">
+                            <option value="pickup">Pickup</option>
+                            <option value="dropoff">Dropoff</option>
+                            <option value="both" selected>Both (Pickup & Dropoff)</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="address-fields">
+                    <div class="form-group full-width">
+                        <label>Location / Company Name</label>
+                        <input type="text" name="stops[${newIndex}][location_name]" placeholder="Company or location name">
+                    </div>
+                    <div class="form-group full-width">
+                        <label>Street Address</label>
+                        <input type="text" name="stops[${newIndex}][street]" placeholder="123 Main Street">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>City</label>
+                            <input type="text" name="stops[${newIndex}][city]" placeholder="City">
+                        </div>
+                        <div class="form-group" style="max-width: 100px;">
+                            <label>State</label>
+                            <input type="text" name="stops[${newIndex}][state]" placeholder="MN" maxlength="2">
+                        </div>
+                        <div class="form-group" style="max-width: 120px;">
+                            <label>ZIP</label>
+                            <input type="text" name="stops[${newIndex}][zip]" placeholder="55555">
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>Stop Notes</label>
+                    <input type="text" name="stops[${newIndex}][notes]" placeholder="Special instructions...">
+                </div>
+                
+                <div class="stop-jobs">
+                    <label>Jobs at this stop:</label>
+                    <div class="job-chips" data-stop="${newIndex}" data-action="both">
+                        <span class="job-chip-placeholder">Assign jobs using the section below</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    container.insertAdjacentHTML('beforeend', stopHtml);
+    renumberStops();
+}
+
+function removeIntermediateStop(btn) {
+    const stopCard = btn.closest('.stop-card');
+    const prevConnector = stopCard.previousElementSibling;
+    if (prevConnector && prevConnector.classList.contains('route-connector')) {
+        prevConnector.remove();
+    }
+    stopCard.remove();
+    renumberStops();
+}
+
+function renumberStops() {
+    const stops = document.querySelectorAll('.stop-card');
+    stops.forEach((stop, index) => {
+        const numEl = stop.querySelector('.stop-number');
+        if (numEl) numEl.textContent = index + 1;
+    });
+    
+    // Update destination number
+    const destNum = document.getElementById('dest-stop-number');
+    if (destNum) destNum.textContent = stops.length;
+}
+
+function filterJobs() {
+    const search = document.getElementById('job-search').value.toLowerCase();
+    const cards = document.querySelectorAll('.job-select-card');
+    
+    cards.forEach(card => {
+        const text = card.textContent.toLowerCase();
+        card.style.display = text.includes(search) ? 'flex' : 'none';
+    });
+}
+
+function toggleJobSelection(card) {
+    const jobId = card.dataset.jobId;
+    
+    if (selectedJobs.has(jobId)) {
+        selectedJobs.delete(jobId);
+        card.classList.remove('selected');
+    } else {
+        selectedJobs.add(jobId);
+        card.classList.add('selected');
+    }
+    
+    updateSelectedSummary();
+}
+
+function updateSelectedSummary() {
+    const summary = document.getElementById('selected-jobs-summary');
+    const count = document.getElementById('selected-count');
+    
+    if (selectedJobs.size > 0) {
+        summary.style.display = 'flex';
+        count.textContent = selectedJobs.size;
+    } else {
+        summary.style.display = 'none';
+    }
+}
+
+function assignJobsToStop(actionType) {
+    if (selectedJobs.size === 0) return;
+    
+    // Find the appropriate stop
+    let targetStop;
+    if (actionType === 'pickup') {
+        targetStop = document.querySelector('[data-stop-index="0"]');
+    } else {
+        // Get the last stop (destination)
+        const stops = document.querySelectorAll('.stop-card');
+        targetStop = stops[stops.length - 1];
+    }
+    
+    const chipsContainer = targetStop.querySelector('.job-chips');
+    const placeholder = chipsContainer.querySelector('.job-chip-placeholder');
+    if (placeholder) placeholder.remove();
+    
+    selectedJobs.forEach(jobId => {
+        const jobCard = document.querySelector(`.job-select-card[data-job-id="${jobId}"]`);
+        const jobNumber = jobCard.dataset.jobNumber;
+        
+        // Check if already assigned to this stop
+        if (!chipsContainer.querySelector(`[data-job-id="${jobId}"]`)) {
+            const chip = document.createElement('span');
+            chip.className = 'job-chip';
+            chip.dataset.jobId = jobId;
+            chip.innerHTML = `#${jobNumber} <span class="remove-chip" onclick="removeJobChip(this, event)">×</span>`;
+            chipsContainer.appendChild(chip);
+            
+            // Track assignment
+            if (!jobAssignments[jobId]) jobAssignments[jobId] = {};
+            jobAssignments[jobId][actionType] = targetStop.dataset.stopIndex;
+        }
+    });
+    
+    // Clear selection
+    selectedJobs.clear();
+    document.querySelectorAll('.job-select-card.selected').forEach(c => c.classList.remove('selected'));
+    updateSelectedSummary();
+    updateJobAssignmentsInput();
+}
+
+function removeJobChip(removeBtn, event) {
+    event.stopPropagation();
+    const chip = removeBtn.parentElement;
+    const jobId = chip.dataset.jobId;
+    const container = chip.parentElement;
+    
+    chip.remove();
+    
+    // Remove from assignments
+    delete jobAssignments[jobId];
+    updateJobAssignmentsInput();
+    
+    // Add placeholder back if empty
+    if (container.children.length === 0) {
+        container.innerHTML = '<span class="job-chip-placeholder">Click "Assign Jobs" below to add</span>';
+    }
+}
+
+function updateJobAssignmentsInput() {
+    document.getElementById('job-assignments-input').value = JSON.stringify(jobAssignments);
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    updateFormForType();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,496 @@
+{% extends "base.html" %}
+
+{% block title %}Calendar - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📅 Schedule Calendar</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('home') }}" class="btn btn-outline">← Home</a>
+    </div>
+</div>
+
+<!-- Calendar Controls -->
+<div class="calendar-controls">
+    <div class="calendar-nav">
+        <a href="{{ url_for('calendar_view', year=prev_month.year, month=prev_month.month, location=location_filter) }}" class="btn btn-outline">← Prev</a>
+        <h2 class="calendar-title">{{ month_name }} {{ year }}</h2>
+        <a href="{{ url_for('calendar_view', year=next_month.year, month=next_month.month, location=location_filter) }}" class="btn btn-outline">Next →</a>
+    </div>
+    
+    <div class="calendar-filters">
+        <form method="GET" class="filter-form">
+            <input type="hidden" name="year" value="{{ year }}">
+            <input type="hidden" name="month" value="{{ month }}">
+            
+            <label>Location:</label>
+            <select name="location" onchange="this.form.submit()">
+                <option value="All" {% if location_filter == 'All' %}selected{% endif %}>All Locations</option>
+                <option value="SG" {% if location_filter == 'SG' %}selected{% endif %}>SG</option>
+                <option value="WW" {% if location_filter == 'WW' %}selected{% endif %}>WW</option>
+            </select>
+            
+            <label class="checkbox-label">
+                <input type="checkbox" name="show_pos" value="1" {% if show_pos %}checked{% endif %} onchange="this.form.submit()">
+                Show PO Deliveries
+            </label>
+            
+            <label class="checkbox-label">
+                <input type="checkbox" name="show_galv" value="1" {% if show_galv %}checked{% endif %} onchange="this.form.submit()">
+                Show Galvanizing
+            </label>
+        </form>
+        
+        <a href="{{ url_for('calendar_view', location=location_filter) }}" class="btn btn-sm btn-outline">Today</a>
+    </div>
+</div>
+
+<!-- Legend -->
+<div class="calendar-legend">
+    <span class="legend-item"><span class="legend-dot priority-4"></span> Hot</span>
+    <span class="legend-item"><span class="legend-dot priority-3"></span> Rush</span>
+    <span class="legend-item"><span class="legend-dot priority-2"></span> Standard</span>
+    <span class="legend-item"><span class="legend-dot priority-1"></span> Backlog</span>
+    {% if show_pos %}
+    <span class="legend-item"><span class="legend-dot po-delivery"></span> PO Delivery</span>
+    {% endif %}
+    {% if show_galv %}
+    <span class="legend-item"><span class="legend-dot galv-ship"></span> Galv Ship</span>
+    <span class="legend-item"><span class="legend-dot galv-return"></span> Galv Return</span>
+    {% endif %}
+    <span class="legend-item"><span class="legend-dot on-hold"></span> On Hold</span>
+</div>
+
+<!-- Calendar Grid -->
+<div class="calendar-grid">
+    <div class="calendar-header">
+        <div class="calendar-day-name">Sun</div>
+        <div class="calendar-day-name">Mon</div>
+        <div class="calendar-day-name">Tue</div>
+        <div class="calendar-day-name">Wed</div>
+        <div class="calendar-day-name">Thu</div>
+        <div class="calendar-day-name">Fri</div>
+        <div class="calendar-day-name">Sat</div>
+    </div>
+    
+    <div class="calendar-body">
+        {% for week in calendar_weeks %}
+        <div class="calendar-week">
+            {% for day in week %}
+            <div class="calendar-cell {% if day.is_today %}is-today{% endif %} {% if not day.in_month %}other-month{% endif %}">
+                <div class="cell-date">{{ day.day }}</div>
+                <div class="cell-events">
+                    {% for event in day.events[:5] %}
+                    <a href="{{ event.url }}" class="calendar-event {{ event.type }} {% if event.on_hold %}on-hold{% endif %}" 
+                       title="{{ event.title }}">
+                        {% if event.type == 'job' %}
+                            {% if event.priority == 4 %}🔥{% elif event.priority == 3 %}⚡{% endif %}
+                        {% elif event.type == 'po' %}📦{% elif event.type == 'galv-ship' %}🚚{% elif event.type == 'galv-return' %}✅{% endif %}
+                        {{ event.label }}
+                    </a>
+                    {% endfor %}
+                    {% if day.events|length > 5 %}
+                    <div class="more-events">+{{ day.events|length - 5 }} more</div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Upcoming Summary -->
+<div class="upcoming-section">
+    <h3>📋 Upcoming This Week</h3>
+    <div class="upcoming-grid">
+        <div class="upcoming-card">
+            <h4>🚚 Jobs Shipping</h4>
+            <ul>
+                {% for job in upcoming_jobs[:10] %}
+                <li>
+                    <a href="{{ url_for('job_detail', job_id=job.id) }}">
+                        {% if job.priority == 4 %}🔥{% elif job.priority == 3 %}⚡{% endif %}
+                        #{{ job.number }}{{ job.addendum }}
+                    </a>
+                    <span class="upcoming-date">{{ job.current_ship_date }}</span>
+                    {% if job.hold_status %}<span class="hold-badge">HOLD</span>{% endif %}
+                </li>
+                {% else %}
+                <li class="empty">No jobs shipping this week</li>
+                {% endfor %}
+            </ul>
+        </div>
+        
+        {% if show_pos %}
+        <div class="upcoming-card">
+            <h4>📦 PO Deliveries Expected</h4>
+            <ul>
+                {% for po in upcoming_pos[:10] %}
+                <li>
+                    <a href="{{ url_for('po_detail', po_id=po.id) }}">{{ po.po_number }}</a>
+                    <span class="upcoming-meta">{{ po.vendor_name }}</span>
+                    <span class="upcoming-date">{{ po.expected_date }}</span>
+                </li>
+                {% else %}
+                <li class="empty">No POs expected this week</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+        
+        {% if show_galv %}
+        <div class="upcoming-card">
+            <h4>🔧 Galvanizing</h4>
+            <ul>
+                {% for item in upcoming_galv[:10] %}
+                <li>
+                    <span class="galv-type">{{ item.type }}</span>
+                    <a href="{{ url_for('job_detail', job_id=item.job_id) }}">#{{ item.job_number }}{{ item.job_addendum }}</a>
+                    <span class="upcoming-date">{{ item.date }}</span>
+                </li>
+                {% else %}
+                <li class="empty">No galvanizing scheduled</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+.calendar-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-bottom: 20px;
+    background: white;
+    padding: 15px 20px;
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+}
+
+.calendar-nav {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.calendar-title {
+    margin: 0;
+    min-width: 200px;
+    text-align: center;
+    color: var(--primary);
+}
+
+.calendar-filters {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+
+.filter-form {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.filter-form select {
+    padding: 6px 10px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    font-size: 0.9em;
+}
+
+.calendar-legend {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 15px;
+    padding: 10px 15px;
+    background: var(--gray-100);
+    border-radius: var(--border-radius);
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85em;
+}
+
+.legend-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+}
+
+.legend-dot.priority-4 { background: linear-gradient(135deg, #ff4444, #cc0000); }
+.legend-dot.priority-3 { background: #dc3545; }
+.legend-dot.priority-2 { background: var(--primary); }
+.legend-dot.priority-1 { background: var(--gray-400); }
+.legend-dot.po-delivery { background: #17a2b8; }
+.legend-dot.galv-ship { background: #fd7e14; }
+.legend-dot.galv-return { background: #20c997; }
+.legend-dot.on-hold { background: repeating-linear-gradient(45deg, #ffc107, #ffc107 5px, #000 5px, #000 10px); }
+
+.calendar-grid {
+    background: white;
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+
+.calendar-header {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    background: var(--primary);
+    color: white;
+}
+
+.calendar-day-name {
+    padding: 12px;
+    text-align: center;
+    font-weight: 600;
+}
+
+.calendar-body {
+    display: flex;
+    flex-direction: column;
+}
+
+.calendar-week {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    border-bottom: 1px solid var(--gray-200);
+}
+
+.calendar-week:last-child {
+    border-bottom: none;
+}
+
+.calendar-cell {
+    min-height: 120px;
+    padding: 8px;
+    border-right: 1px solid var(--gray-200);
+    background: white;
+}
+
+.calendar-cell:last-child {
+    border-right: none;
+}
+
+.calendar-cell.other-month {
+    background: var(--gray-50);
+}
+
+.calendar-cell.other-month .cell-date {
+    color: var(--gray-400);
+}
+
+.calendar-cell.is-today {
+    background: #fff8e6;
+}
+
+.calendar-cell.is-today .cell-date {
+    background: var(--primary);
+    color: white;
+    border-radius: 50%;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.cell-date {
+    font-weight: 600;
+    margin-bottom: 5px;
+    color: var(--gray-700);
+}
+
+.cell-events {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.calendar-event {
+    display: block;
+    padding: 3px 6px;
+    border-radius: 3px;
+    font-size: 0.75em;
+    text-decoration: none;
+    color: white;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.calendar-event.job {
+    background: var(--primary);
+}
+
+.calendar-event.job.priority-4 {
+    background: linear-gradient(135deg, #ff4444, #cc0000);
+    animation: pulse-subtle 2s infinite;
+}
+
+.calendar-event.job.priority-3 {
+    background: #dc3545;
+}
+
+.calendar-event.job.priority-1 {
+    background: var(--gray-400);
+}
+
+.calendar-event.po {
+    background: #17a2b8;
+}
+
+.calendar-event.galv-ship {
+    background: #fd7e14;
+}
+
+.calendar-event.galv-return {
+    background: #20c997;
+}
+
+.calendar-event.on-hold {
+    background: repeating-linear-gradient(45deg, #ffc107, #ffc107 3px, #333 3px, #333 6px);
+    color: #000;
+}
+
+@keyframes pulse-subtle {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.8; }
+}
+
+.more-events {
+    font-size: 0.7em;
+    color: var(--gray-500);
+    padding: 2px 6px;
+}
+
+.upcoming-section {
+    margin-top: 30px;
+}
+
+.upcoming-section h3 {
+    color: var(--primary);
+    margin-bottom: 15px;
+}
+
+.upcoming-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+}
+
+.upcoming-card {
+    background: white;
+    padding: 20px;
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+}
+
+.upcoming-card h4 {
+    margin: 0 0 15px 0;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--gray-200);
+    color: var(--gray-700);
+}
+
+.upcoming-card ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.upcoming-card li {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--gray-100);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.upcoming-card li:last-child {
+    border-bottom: none;
+}
+
+.upcoming-card li.empty {
+    color: var(--gray-500);
+    font-style: italic;
+}
+
+.upcoming-date {
+    margin-left: auto;
+    font-size: 0.85em;
+    color: var(--gray-500);
+}
+
+.upcoming-meta {
+    font-size: 0.85em;
+    color: var(--gray-500);
+}
+
+.hold-badge {
+    background: #ffc107;
+    color: #000;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 0.7em;
+    font-weight: 600;
+}
+
+.galv-type {
+    font-size: 0.8em;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--gray-200);
+}
+
+@media (max-width: 900px) {
+    .calendar-cell {
+        min-height: 80px;
+        padding: 4px;
+    }
+    
+    .calendar-event {
+        font-size: 0.65em;
+        padding: 2px 4px;
+    }
+    
+    .cell-date {
+        font-size: 0.85em;
+    }
+}
+
+@media (max-width: 600px) {
+    .calendar-day-name {
+        font-size: 0.8em;
+        padding: 8px 4px;
+    }
+    
+    .calendar-cell {
+        min-height: 60px;
+    }
+    
+    .calendar-event {
+        font-size: 0.6em;
+    }
+}
+</style>
+{% endblock %}

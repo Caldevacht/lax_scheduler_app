@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}Receive from Galvanizer - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Receive from Galvanizer</h1>
+    <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline">← Back to Shipping</a>
+</div>
+
+<div class="galv-receive-form">
+    <div class="galv-summary">
+        <h2>Job #{{ galv.job_number }}{{ galv.job_addendum }}</h2>
+        <div class="summary-grid">
+            <div class="summary-item">
+                <span class="label">Galvanizer:</span>
+                <span class="value">{{ galv.vendor_name }}</span>
+            </div>
+            <div class="summary-item">
+                <span class="label">Shipped:</span>
+                <span class="value">{{ galv.shipped_date }}</span>
+            </div>
+            <div class="summary-item">
+                <span class="label">Expected Return:</span>
+                <span class="value">{{ galv.expected_return or 'Not set' }}</span>
+            </div>
+            <div class="summary-item">
+                <span class="label">Carrier:</span>
+                <span class="value">{{ galv.carrier_name or 'Not specified' }}</span>
+            </div>
+        </div>
+    </div>
+    
+    <form method="POST">
+        <div class="form-section">
+            <h2>Receive Details</h2>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="received_date">Received Date *</label>
+                    <input type="date" id="received_date" name="received_date" required value="{{ today }}">
+                </div>
+                
+                <div class="form-group">
+                    <label for="received_by">Received By</label>
+                    <input type="text" id="received_by" name="received_by" 
+                           value="{{ current_user.first_name }} {{ current_user.last_name }}">
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label for="condition">Condition</label>
+                <select id="condition" name="condition">
+                    <option value="good">Good - No issues</option>
+                    <option value="minor_issues">Minor Issues - Notes below</option>
+                    <option value="damaged">Damaged - Requires attention</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="notes">Notes</label>
+                <textarea id="notes" name="notes" rows="3" placeholder="Any issues, observations..."></textarea>
+            </div>
+        </div>
+        
+        <div class="form-actions">
+            <button type="submit" class="btn btn-success btn-lg">Confirm Received</button>
+            <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline btn-lg">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<style>
+.galv-receive-form {
+    max-width: 700px;
+}
+
+.galv-summary {
+    background: var(--gray-100);
+    padding: 20px;
+    border-radius: var(--border-radius);
+    margin-bottom: 25px;
+}
+
+.galv-summary h2 {
+    color: var(--primary);
+    margin-bottom: 15px;
+}
+
+.summary-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.summary-item {
+    display: flex;
+    flex-direction: column;
+}
+
+.summary-item .label {
+    font-size: 0.85em;
+    color: var(--gray-600);
+}
+
+.summary-item .value {
+    font-weight: 500;
+}
+</style>
+{% endblock %}

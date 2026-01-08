@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+
+{% block title %}Notifications - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🔔 Notifications</h1>
+    <div class="page-header-actions">
+        {% if notifications %}
+        <form method="POST" action="{{ url_for('notifications_mark_all_read') }}" style="display:inline;">
+            <button type="submit" class="btn btn-outline">Mark All Read</button>
+        </form>
+        {% endif %}
+        <a href="{{ url_for('notification_preferences') }}" class="btn btn-outline">⚙️ Preferences</a>
+        <a href="{{ url_for('home') }}" class="btn btn-outline">← Home</a>
+    </div>
+</div>
+
+<div class="notification-filters">
+    <a href="{{ url_for('notifications_list') }}" class="filter-btn {% if not filter %}active{% endif %}">All</a>
+    <a href="{{ url_for('notifications_list', filter='unread') }}" class="filter-btn {% if filter == 'unread' %}active{% endif %}">
+        Unread {% if unread_count > 0 %}<span class="badge">{{ unread_count }}</span>{% endif %}
+    </a>
+    <a href="{{ url_for('notifications_list', filter='job') }}" class="filter-btn {% if filter == 'job' %}active{% endif %}">Jobs</a>
+    <a href="{{ url_for('notifications_list', filter='po') }}" class="filter-btn {% if filter == 'po' %}active{% endif %}">Purchasing</a>
+    <a href="{{ url_for('notifications_list', filter='hold') }}" class="filter-btn {% if filter == 'hold' %}active{% endif %}">Holds</a>
+</div>
+
+<div class="notifications-list">
+    {% if notifications %}
+        {% for notif in notifications %}
+        <div class="notification-item {% if not notif.is_read %}unread{% endif %}" data-id="{{ notif.id }}">
+            <div class="notif-icon">
+                {% for type_code, type_name, type_icon in notification_types %}
+                    {% if type_code == notif.type %}{{ type_icon }}{% endif %}
+                {% endfor %}
+            </div>
+            <div class="notif-content">
+                <div class="notif-title">{{ notif.title }}</div>
+                <div class="notif-message">{{ notif.message }}</div>
+                <div class="notif-time">{{ notif.created_at }}</div>
+            </div>
+            <div class="notif-actions">
+                {% if notif.link %}
+                <a href="{{ notif.link }}" class="btn btn-sm btn-primary" onclick="markRead({{ notif.id }})">View</a>
+                {% endif %}
+                {% if not notif.is_read %}
+                <button class="btn btn-sm btn-outline" onclick="markRead({{ notif.id }})">Mark Read</button>
+                {% endif %}
+                <form method="POST" action="{{ url_for('notification_delete', notif_id=notif.id) }}" style="display:inline;">
+                    <button type="submit" class="btn btn-sm btn-outline" title="Delete">×</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+        
+        {% if has_more %}
+        <div class="load-more">
+            <a href="{{ url_for('notifications_list', page=page+1, filter=filter) }}" class="btn btn-outline">Load More</a>
+        </div>
+        {% endif %}
+    {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">🔔</div>
+            <p>No notifications {% if filter %}matching this filter{% endif %}</p>
+        </div>
+    {% endif %}
+</div>
+
+<style>
+.notification-filters {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.filter-btn {
+    padding: 8px 16px;
+    border-radius: var(--border-radius);
+    background: white;
+    color: var(--gray-700);
+    text-decoration: none;
+    border: 1px solid var(--gray-300);
+    transition: all 0.2s;
+}
+
+.filter-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.filter-btn.active {
+    background: var(--primary);
+    color: white;
+    border-color: var(--primary);
+}
+
+.filter-btn .badge {
+    background: white;
+    color: var(--primary);
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-size: 0.8em;
+    margin-left: 5px;
+}
+
+.notifications-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.notification-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 15px;
+    padding: 15px 20px;
+    background: white;
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+    transition: all 0.2s;
+}
+
+.notification-item.unread {
+    background: #fff8e6;
+    border-left: 4px solid var(--primary);
+}
+
+.notification-item:hover {
+    box-shadow: var(--shadow-lg);
+}
+
+.notif-icon {
+    font-size: 1.5em;
+    width: 40px;
+    text-align: center;
+}
+
+.notif-content {
+    flex: 1;
+}
+
+.notif-title {
+    font-weight: 600;
+    color: var(--gray-800);
+    margin-bottom: 4px;
+}
+
+.notif-message {
+    color: var(--gray-600);
+    font-size: 0.95em;
+}
+
+.notif-time {
+    color: var(--gray-500);
+    font-size: 0.85em;
+    margin-top: 5px;
+}
+
+.notif-actions {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+}
+
+.load-more {
+    text-align: center;
+    padding: 20px;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    background: white;
+    border-radius: var(--border-radius);
+}
+
+.empty-icon {
+    font-size: 3em;
+    margin-bottom: 15px;
+    opacity: 0.5;
+}
+</style>
+
+<script>
+function markRead(notifId) {
+    fetch('/notifications/' + notifId + '/read', { method: 'POST' })
+        .then(() => {
+            document.querySelector('[data-id="' + notifId + '"]').classList.remove('unread');
+            updateBadge();
+        });
+}
+
+function updateBadge() {
+    fetch('/api/notifications/count')
+        .then(r => r.json())
+        .then(data => {
+            const badge = document.querySelector('.notif-badge');
+            if (badge) {
+                if (data.count > 0) {
+                    badge.textContent = data.count;
+                    badge.style.display = 'inline';
+                } else {
+                    badge.style.display = 'none';
+                }
+            }
+        });
+}
+</script>
+{% endblock %}

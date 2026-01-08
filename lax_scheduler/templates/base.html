@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#800000">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>{% block title %}LaX Fabricating Scheduler{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    {% if current_user %}
+    <header class="main-header">
+        <div class="header-left">
+            <button class="mobile-nav-toggle" onclick="toggleMobileMenu()" aria-label="Menu">☰</button>
+            <a href="{{ url_for('home') }}" class="logo-link">
+                <img src="{{ url_for('static', filename='lax_logo.png') }}" alt="LaX Fabricating" class="logo">
+            </a>
+        </div>
+        <nav class="main-nav">
+            <a href="{{ url_for('home') }}" class="nav-link {% if request.endpoint == 'home' %}active{% endif %}">Home</a>
+            <a href="{{ url_for('search') }}" class="nav-link">Search</a>
+            
+            {% if current_user.role in ['admin', 'foreman'] %}
+            <a href="{{ url_for('job_new') }}" class="nav-link">New Job</a>
+            {% endif %}
+            
+            <div class="nav-dropdown">
+                <button class="nav-link dropdown-toggle">Workcenters ▼</button>
+                <div class="dropdown-content">
+                    {% for wc in workcenters %}
+                    <a href="{{ url_for('station', workcenter=wc.replace(' ', '_').replace('/', '-')) }}">{{ wc }}</a>
+                    {% endfor %}
+                </div>
+            </div>
+            
+            <div class="nav-dropdown">
+                <button class="nav-link dropdown-toggle">TV Displays ▼</button>
+                <div class="dropdown-content">
+                    <a href="{{ url_for('tv_display') }}">Job Status Overview</a>
+                    <hr>
+                    {% for wc in workcenters %}
+                    <a href="{{ url_for('tv_workcenter', workcenter=wc.replace(' ', '_').replace('/', '-')) }}">{{ wc }}</a>
+                    {% endfor %}
+                </div>
+            </div>
+            
+            {% if current_user.role == 'admin' %}
+            <a href="{{ url_for('admin_users') }}" class="nav-link">Users</a>
+            {% endif %}
+        </nav>
+        <div class="header-right">
+            <a href="{{ url_for('notifications_list') }}" class="notif-bell" title="Notifications">
+                🔔
+                {% if unread_notifications > 0 %}
+                <span class="notif-badge">{{ unread_notifications }}</span>
+                {% endif %}
+            </a>
+            <span class="user-info">
+                {{ current_user.first_name }} {{ current_user.last_name }}
+                <span class="user-role">({{ current_user.role }})</span>
+            </span>
+            <a href="{{ url_for('logout') }}" class="btn btn-sm btn-outline">Logout</a>
+        </div>
+    </header>
+    
+    <!-- Mobile Slide-Out Menu -->
+    <div class="mobile-menu-overlay" onclick="closeMobileMenu()"></div>
+    <nav class="mobile-menu">
+        <div class="mobile-menu-header">
+            <span>Menu</span>
+            <button class="mobile-menu-close" onclick="closeMobileMenu()">×</button>
+        </div>
+        
+        <div class="mobile-menu-section">
+            <div class="mobile-menu-section-title">{{ current_user.first_name }} {{ current_user.last_name }}</div>
+            <a href="{{ url_for('notification_preferences') }}" class="mobile-menu-link">⚙️ Settings</a>
+            <a href="{{ url_for('logout') }}" class="mobile-menu-link">🚪 Logout</a>
+        </div>
+        
+        <div class="mobile-menu-section">
+            <div class="mobile-menu-section-title">Navigation</div>
+            <a href="{{ url_for('home') }}" class="mobile-menu-link">🏠 Home</a>
+            <a href="{{ url_for('search') }}" class="mobile-menu-link">🔍 Search Jobs</a>
+            <a href="{{ url_for('job_list') }}" class="mobile-menu-link">📋 All Jobs</a>
+            {% if current_user.role in ['admin', 'foreman'] %}
+            <a href="{{ url_for('job_new') }}" class="mobile-menu-link">➕ New Job</a>
+            {% endif %}
+        </div>
+        
+        <div class="mobile-menu-section">
+            <div class="mobile-menu-section-title">Quick Access</div>
+            <a href="{{ url_for('truck_list') }}" class="mobile-menu-link">🚚 Truck Schedule</a>
+            <a href="{{ url_for('shipping_dashboard') }}" class="mobile-menu-link">📦 Shipping</a>
+            <a href="{{ url_for('purchasing_dashboard') }}" class="mobile-menu-link">🛒 Purchasing</a>
+            <a href="{{ url_for('calendar_view') }}" class="mobile-menu-link">📅 Calendar</a>
+            {% if current_user.role in ['admin', 'foreman', 'manager'] %}
+            <a href="{{ url_for('reports_dashboard') }}" class="mobile-menu-link">📊 Reports</a>
+            {% endif %}
+        </div>
+        
+        <div class="mobile-menu-section">
+            <div class="mobile-menu-section-title">Workcenters</div>
+            {% for wc in workcenters %}
+            <a href="{{ url_for('station', workcenter=wc.replace(' ', '_').replace('/', '-')) }}" class="mobile-menu-link">{{ wc }}</a>
+            {% endfor %}
+        </div>
+        
+        {% if current_user.role == 'admin' %}
+        <div class="mobile-menu-section">
+            <div class="mobile-menu-section-title">Admin</div>
+            <a href="{{ url_for('admin_users') }}" class="mobile-menu-link">👥 Users</a>
+            <a href="{{ url_for('admin_tv_boards') }}" class="mobile-menu-link">📺 TV Boards</a>
+        </div>
+        {% endif %}
+    </nav>
+    
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav">
+        <div class="mobile-bottom-nav-inner">
+            <a href="{{ url_for('home') }}" class="mobile-nav-item {% if request.endpoint == 'home' %}active{% endif %}">
+                <span class="mobile-nav-icon">🏠</span>
+                <span>Home</span>
+            </a>
+            <a href="{{ url_for('search') }}" class="mobile-nav-item {% if request.endpoint == 'search' %}active{% endif %}">
+                <span class="mobile-nav-icon">🔍</span>
+                <span>Search</span>
+            </a>
+            <a href="{{ url_for('job_list') }}" class="mobile-nav-item {% if request.endpoint == 'job_list' %}active{% endif %}">
+                <span class="mobile-nav-icon">📋</span>
+                <span>Jobs</span>
+            </a>
+            <a href="{{ url_for('notifications_list') }}" class="mobile-nav-item {% if request.endpoint == 'notifications_list' %}active{% endif %}">
+                <span class="mobile-nav-icon">🔔</span>
+                <span>Alerts</span>
+                {% if unread_notifications > 0 %}
+                <span class="mobile-nav-badge">{{ unread_notifications }}</span>
+                {% endif %}
+            </a>
+            <a href="javascript:void(0)" onclick="toggleMobileMenu()" class="mobile-nav-item">
+                <span class="mobile-nav-icon">☰</span>
+                <span>More</span>
+            </a>
+        </div>
+    </nav>
+    {% endif %}
+    
+    <main class="main-content {% if not current_user %}no-header{% endif %}">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-messages">
+            {% for category, message in messages %}
+            <div class="flash flash-{{ category }}">
+                {{ message }}
+                <button class="flash-close" onclick="this.parentElement.remove()">×</button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+        
+        {% block content %}{% endblock %}
+    </main>
+    
+    {% block extra_js %}{% endblock %}
+    
+    <script>
+        // Close flash messages after 5 seconds
+        setTimeout(function() {
+            document.querySelectorAll('.flash').forEach(function(el) {
+                el.style.opacity = '0';
+                setTimeout(function() { el.remove(); }, 300);
+            });
+        }, 5000);
+        
+        // Dropdown functionality
+        document.querySelectorAll('.nav-dropdown').forEach(function(dropdown) {
+            dropdown.addEventListener('click', function(e) {
+                this.classList.toggle('open');
+            });
+        });
+        
+        // Close dropdowns when clicking outside
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.nav-dropdown')) {
+                document.querySelectorAll('.nav-dropdown').forEach(function(d) {
+                    d.classList.remove('open');
+                });
+            }
+        });
+        
+        // Mobile menu functions
+        function toggleMobileMenu() {
+            document.querySelector('.mobile-menu').classList.toggle('active');
+            document.querySelector('.mobile-menu-overlay').classList.toggle('active');
+            document.body.style.overflow = document.querySelector('.mobile-menu').classList.contains('active') ? 'hidden' : '';
+        }
+        
+        function closeMobileMenu() {
+            document.querySelector('.mobile-menu').classList.remove('active');
+            document.querySelector('.mobile-menu-overlay').classList.remove('active');
+            document.body.style.overflow = '';
+        }
+        
+        // Close menu on escape key
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closeMobileMenu();
+            }
+        });
+        
+        // Prevent body scroll when menu is open on iOS
+        document.querySelector('.mobile-menu').addEventListener('touchmove', function(e) {
+            e.stopPropagation();
+        }, { passive: true });
+    </script>
+</body>
+</html>

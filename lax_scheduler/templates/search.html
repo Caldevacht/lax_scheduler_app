@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Search Jobs - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Search Jobs</h1>
+</div>
+
+<form method="GET" class="search-form">
+    <div class="search-box">
+        <input type="text" name="q" value="{{ query }}" 
+               placeholder="Search by Job #, Customer PO, Internal PO, or description..."
+               autofocus>
+        <button type="submit" class="btn btn-primary">Search</button>
+    </div>
+</form>
+
+{% if query %}
+<div class="search-results">
+    <h2>Results for "{{ query }}" ({{ results|length }} found)</h2>
+    
+    {% if results %}
+    <div class="job-list">
+        {% for job in results %}
+        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-list-item {% if job.priority %}job-rush{% endif %}">
+            <div class="job-list-main">
+                <span class="job-number">
+                    Job #{{ job.number }}{{ job.addendum }}
+                    {% if job.priority %}<span class="rush-badge">RUSH</span>{% endif %}
+                    {% if job.hold_status %}<span class="hold-badge">HOLD</span>{% endif %}
+                </span>
+                <span class="job-desc">{{ job.description or 'No description' }}</span>
+            </div>
+            <div class="job-list-meta">
+                <span>{{ job.location }}</span>
+                <span>Ship: {{ job.current_ship_date or 'Not set' }}</span>
+                {% if job.customer_po %}
+                <span>Customer PO: {{ job.customer_po }}</span>
+                {% endif %}
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>No jobs found matching "{{ query }}"</p>
+        <p class="help-text">Try searching by job number, customer PO, internal PO, or description.</p>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

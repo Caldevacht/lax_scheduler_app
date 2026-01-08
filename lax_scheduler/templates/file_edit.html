@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+
+{% block title %}Edit File - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h1>Edit File</h1>
+        <p class="subtitle">{{ file.original_filename }}</p>
+    </div>
+    <div class="page-header-right">
+        <a href="{{ back_url }}" class="btn btn-outline">Cancel</a>
+    </div>
+</div>
+
+<div class="form-container">
+    <form method="POST" class="edit-form">
+        <!-- File Preview -->
+        <div class="file-preview">
+            {% if file.file_type in ['png', 'jpg', 'jpeg', 'gif'] %}
+            <img src="{{ url_for('static', filename='uploads/' + file.filename) }}" alt="{{ file.original_filename }}">
+            {% elif file.file_type == 'pdf' %}
+            <div class="file-icon-large">
+                <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#c00" stroke-width="1.5">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <text x="12" y="16" font-size="6" text-anchor="middle" fill="#c00">PDF</text>
+                </svg>
+            </div>
+            {% else %}
+            <div class="file-icon-large">
+                <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                </svg>
+            </div>
+            {% endif %}
+            <div class="file-details">
+                <strong>{{ file.original_filename }}</strong>
+                <span class="file-meta">
+                    {{ (file.file_size / 1024)|round(1) }} KB &bull; 
+                    Uploaded {{ file.uploaded_at }} by {{ file.uploaded_by }}
+                </span>
+                <a href="{{ url_for('static', filename='uploads/' + file.filename) }}" target="_blank" class="btn btn-sm btn-outline">View Original</a>
+            </div>
+        </div>
+        
+        <!-- Category -->
+        <div class="form-group">
+            <label for="category">Category <span class="required">*</span></label>
+            <select name="category" id="category" required onchange="togglePhotoStage()">
+                {% for code, name in categories %}
+                <option value="{{ code }}" {% if file.category == code %}selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <!-- Photo Stage (only shown for photos) -->
+        <div class="form-group" id="photo-stage-group" style="{% if file.category != 'photo' %}display:none;{% endif %}">
+            <label for="photo_stage">Photo Stage</label>
+            <select name="photo_stage" id="photo_stage">
+                <option value="">-- Select Stage --</option>
+                {% for stage in photo_stages %}
+                <option value="{{ stage }}" {% if file.photo_stage == stage %}selected{% endif %}>{{ stage }}</option>
+                {% endfor %}
+            </select>
+            <span class="help-text">For QC documentation photos</span>
+        </div>
+        
+        <!-- Target Workcenter -->
+        <div class="form-group">
+            <label for="target_workcenter">Target Workcenter</label>
+            <select name="target_workcenter" id="target_workcenter">
+                <option value="">-- All / None --</option>
+                {% for wc in workcenters %}
+                <option value="{{ wc }}" {% if file.target_workcenter == wc %}selected{% endif %}>{{ wc }}</option>
+                {% endfor %}
+            </select>
+            <span class="help-text">Which workcenter should see this file prominently</span>
+        </div>
+        
+        <!-- Description -->
+        <div class="form-group">
+            <label for="description">Description</label>
+            <textarea name="description" id="description" rows="3" placeholder="Optional description or notes about this file">{{ file.description or '' }}</textarea>
+        </div>
+        
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+            <a href="{{ back_url }}" class="btn btn-outline">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<style>
+.form-container {
+    max-width: 600px;
+    margin: 0 auto;
+    background: white;
+    padding: 30px;
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+}
+
+.file-preview {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 20px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+    margin-bottom: 25px;
+    border: 1px solid var(--gray-200);
+}
+
+.file-preview img {
+    max-width: 120px;
+    max-height: 120px;
+    object-fit: contain;
+    border-radius: var(--border-radius);
+    border: 1px solid var(--gray-200);
+}
+
+.file-icon-large {
+    width: 80px;
+    height: 80px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: white;
+    border-radius: var(--border-radius);
+    border: 1px solid var(--gray-200);
+}
+
+.file-details {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.file-details strong {
+    font-size: 1.1em;
+    word-break: break-word;
+}
+
+.file-details .file-meta {
+    font-size: 0.85em;
+    color: var(--gray-600);
+}
+
+.edit-form .form-group {
+    margin-bottom: 20px;
+}
+
+.edit-form label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 500;
+    color: var(--gray-700);
+}
+
+.edit-form .required {
+    color: var(--primary);
+}
+
+.edit-form select,
+.edit-form textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    font-size: 1em;
+    font-family: inherit;
+}
+
+.edit-form select:focus,
+.edit-form textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(128, 0, 0, 0.1);
+}
+
+.edit-form textarea {
+    resize: vertical;
+    min-height: 80px;
+}
+
+.help-text {
+    display: block;
+    margin-top: 5px;
+    font-size: 0.85em;
+    color: var(--gray-500);
+}
+
+.form-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 25px;
+    padding-top: 20px;
+    border-top: 1px solid var(--gray-200);
+}
+
+@media (max-width: 600px) {
+    .file-preview {
+        flex-direction: column;
+        text-align: center;
+    }
+    
+    .form-actions {
+        flex-direction: column;
+    }
+    
+    .form-actions .btn {
+        width: 100%;
+    }
+}
+</style>
+
+<script>
+function togglePhotoStage() {
+    const category = document.getElementById('category').value;
+    const photoStageGroup = document.getElementById('photo-stage-group');
+    
+    if (category === 'photo') {
+        photoStageGroup.style.display = 'block';
+    } else {
+        photoStageGroup.style.display = 'none';
+    }
+}
+</script>
+{% endblock %}

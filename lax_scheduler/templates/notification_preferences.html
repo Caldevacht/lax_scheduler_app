@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+
+{% block title %}Notification Preferences - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>⚙️ Notification Preferences</h1>
+    <a href="{{ url_for('notifications_list') }}" class="btn btn-outline">← Back to Notifications</a>
+</div>
+
+<form method="POST" class="preferences-form">
+    <div class="form-section">
+        <h2>📧 Email Notifications</h2>
+        <p class="section-desc">Receive email alerts for important events. Requires email address in your profile.</p>
+        
+        <div class="pref-toggle main-toggle">
+            <label class="toggle">
+                <input type="checkbox" name="email_enabled" value="1" {% if prefs.email_enabled %}checked{% endif %}>
+                <span class="toggle-slider"></span>
+            </label>
+            <div class="pref-info">
+                <span class="pref-label">Enable Email Notifications</span>
+                <span class="pref-desc">Master switch for all email notifications</span>
+            </div>
+        </div>
+        
+        <div class="email-prefs {% if not prefs.email_enabled %}disabled{% endif %}">
+            <div class="pref-toggle">
+                <label class="toggle">
+                    <input type="checkbox" name="email_job_assigned" value="1" {% if prefs.email_job_assigned %}checked{% endif %}>
+                    <span class="toggle-slider"></span>
+                </label>
+                <div class="pref-info">
+                    <span class="pref-label">Job Assigned</span>
+                    <span class="pref-desc">When a job is assigned to your workcenter</span>
+                </div>
+            </div>
+            
+            <div class="pref-toggle">
+                <label class="toggle">
+                    <input type="checkbox" name="email_hold_placed" value="1" {% if prefs.email_hold_placed %}checked{% endif %}>
+                    <span class="toggle-slider"></span>
+                </label>
+                <div class="pref-info">
+                    <span class="pref-label">Hold Placed</span>
+                    <span class="pref-desc">When a job is put on hold</span>
+                </div>
+            </div>
+            
+            <div class="pref-toggle">
+                <label class="toggle">
+                    <input type="checkbox" name="email_hold_released" value="1" {% if prefs.email_hold_released %}checked{% endif %}>
+                    <span class="toggle-slider"></span>
+                </label>
+                <div class="pref-info">
+                    <span class="pref-label">Hold Released</span>
+                    <span class="pref-desc">When a hold is cleared</span>
+                </div>
+            </div>
+            
+            <div class="pref-toggle">
+                <label class="toggle">
+                    <input type="checkbox" name="email_job_completed" value="1" {% if prefs.email_job_completed %}checked{% endif %}>
+                    <span class="toggle-slider"></span>
+                </label>
+                <div class="pref-info">
+                    <span class="pref-label">Job Completed</span>
+                    <span class="pref-desc">When a job is fully completed</span>
+                </div>
+            </div>
+            
+            <div class="pref-toggle">
+                <label class="toggle">
+                    <input type="checkbox" name="email_po_received" value="1" {% if prefs.email_po_received %}checked{% endif %}>
+                    <span class="toggle-slider"></span>
+                </label>
+                <div class="pref-info">
+                    <span class="pref-label">PO Items Received</span>
+                    <span class="pref-desc">When purchase order items arrive</span>
+                </div>
+            </div>
+            
+            <div class="pref-toggle">
+                <label class="toggle">
+                    <input type="checkbox" name="email_mention" value="1" {% if prefs.email_mention %}checked{% endif %}>
+                    <span class="toggle-slider"></span>
+                </label>
+                <div class="pref-info">
+                    <span class="pref-label">Mentions</span>
+                    <span class="pref-desc">When you're mentioned in a note</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="form-section">
+        <h2>🔔 In-App Notifications</h2>
+        <p class="section-desc">Show notifications in the app notification center.</p>
+        
+        <div class="pref-toggle">
+            <label class="toggle">
+                <input type="checkbox" name="inapp_enabled" value="1" {% if prefs.inapp_enabled %}checked{% endif %}>
+                <span class="toggle-slider"></span>
+            </label>
+            <div class="pref-info">
+                <span class="pref-label">Enable In-App Notifications</span>
+                <span class="pref-desc">Show the notification bell and alerts</span>
+            </div>
+        </div>
+    </div>
+    
+    {% if not current_user.email %}
+    <div class="alert alert-warning">
+        <strong>Note:</strong> You don't have an email address set. 
+        <a href="{{ url_for('user_profile') }}">Update your profile</a> to receive email notifications.
+    </div>
+    {% endif %}
+    
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-lg">Save Preferences</button>
+        <a href="{{ url_for('notifications_list') }}" class="btn btn-outline btn-lg">Cancel</a>
+    </div>
+</form>
+
+<style>
+.preferences-form {
+    max-width: 700px;
+}
+
+.section-desc {
+    color: var(--gray-500);
+    margin-bottom: 20px;
+}
+
+.pref-toggle {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 15px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+    margin-bottom: 10px;
+}
+
+.pref-toggle.main-toggle {
+    background: white;
+    border: 2px solid var(--primary);
+}
+
+.pref-info {
+    flex: 1;
+}
+
+.pref-label {
+    display: block;
+    font-weight: 600;
+    color: var(--gray-800);
+}
+
+.pref-desc {
+    display: block;
+    font-size: 0.9em;
+    color: var(--gray-500);
+}
+
+.email-prefs {
+    margin-left: 20px;
+    border-left: 3px solid var(--gray-200);
+    padding-left: 20px;
+    margin-top: 15px;
+}
+
+.email-prefs.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+/* Toggle Switch */
+.toggle {
+    position: relative;
+    display: inline-block;
+    width: 50px;
+    height: 26px;
+    flex-shrink: 0;
+}
+
+.toggle input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.toggle-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: var(--gray-300);
+    transition: 0.3s;
+    border-radius: 26px;
+}
+
+.toggle-slider:before {
+    position: absolute;
+    content: "";
+    height: 20px;
+    width: 20px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: 0.3s;
+    border-radius: 50%;
+}
+
+.toggle input:checked + .toggle-slider {
+    background-color: var(--success);
+}
+
+.toggle input:checked + .toggle-slider:before {
+    transform: translateX(24px);
+}
+
+.alert-warning {
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    padding: 15px;
+    border-radius: var(--border-radius);
+    margin: 20px 0;
+}
+
+.alert-warning a {
+    color: var(--primary);
+    font-weight: 600;
+}
+</style>
+
+<script>
+document.querySelector('[name="email_enabled"]').addEventListener('change', function() {
+    document.querySelector('.email-prefs').classList.toggle('disabled', !this.checked);
+});
+</script>
+{% endblock %}

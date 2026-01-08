@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+
+{% block title %}Purchasing Dashboard - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🛒 Purchasing Dashboard</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('po_new') }}" class="btn btn-primary">+ New Purchase Order</a>
+        <a href="{{ url_for('station', workcenter='Purchasing') }}" class="btn btn-outline">← Back to Station</a>
+    </div>
+</div>
+
+<!-- Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-number">{{ stats.draft }}</div>
+        <div class="stat-label">Draft POs</div>
+    </div>
+    <div class="stat-card stat-warning">
+        <div class="stat-number">{{ stats.submitted }}</div>
+        <div class="stat-label">Awaiting Delivery</div>
+    </div>
+    <div class="stat-card stat-rush">
+        <div class="stat-number">{{ stats.partial }}</div>
+        <div class="stat-label">Partial Deliveries</div>
+    </div>
+    <div class="stat-card stat-success">
+        <div class="stat-number">{{ stats.received }}</div>
+        <div class="stat-label">Received (30 days)</div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="filter-bar">
+    <form method="GET" class="filter-form">
+        <select name="status" onchange="this.form.submit()">
+            <option value="">All Statuses</option>
+            {% for code, name in po_statuses %}
+            <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+        </select>
+        
+        <select name="job_id" onchange="this.form.submit()">
+            <option value="">All Jobs</option>
+            {% for job in jobs %}
+            <option value="{{ job.id }}" {% if job_filter == job.id %}selected{% endif %}>
+                #{{ job.number }}{{ job.addendum }}
+            </option>
+            {% endfor %}
+        </select>
+        
+        <input type="text" name="search" value="{{ search_query }}" placeholder="Search PO# or vendor...">
+        <button type="submit" class="btn btn-outline">Search</button>
+    </form>
+</div>
+
+<!-- PO List -->
+<div class="po-list">
+    {% if purchase_orders %}
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>PO #</th>
+                <th>Job</th>
+                <th>Vendor</th>
+                <th>Status</th>
+                <th>Items</th>
+                <th>Order Date</th>
+                <th>Expected</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for po in purchase_orders %}
+            <tr class="po-row status-{{ po.status }}">
+                <td>
+                    <a href="{{ url_for('po_detail', po_id=po.id) }}" class="po-link">
+                        <strong>{{ po.po_number }}</strong>
+                    </a>
+                </td>
+                <td>
+                    {% if po.job_id %}
+                    <a href="{{ url_for('job_detail', job_id=po.job_id) }}">
+                        #{{ po.job_number }}{{ po.job_addendum }}
+                    </a>
+                    {% else %}
+                    <span class="text-muted">—</span>
+                    {% endif %}
+                </td>
+                <td>{{ po.vendor_name or '—' }}</td>
+                <td>
+                    <span class="status-badge status-{{ po.status }}">
+                        {% for code, name in po_statuses %}
+                            {% if code == po.status %}{{ name }}{% endif %}
+                        {% endfor %}
+                    </span>
+                </td>
+                <td>
+                    <span class="item-count">{{ po.item_count or 0 }}</span>
+                    {% if po.items_received and po.item_count %}
+                    <span class="received-indicator">({{ po.items_received }}/{{ po.item_count }} received)</span>
+                    {% endif %}
+                </td>
+                <td>{{ po.order_date or '—' }}</td>
+                <td>
+                    {% if po.expected_date %}
+                    <span class="{% if po.is_overdue %}text-danger{% endif %}">{{ po.expected_date }}</span>
+                    {% else %}
+                    —
+                    {% endif %}
+                </td>
+                <td class="actions-cell">
+                    <a href="{{ url_for('po_detail', po_id=po.id) }}" class="btn btn-sm btn-outline">View</a>
+                    {% if po.status in ['submitted', 'confirmed', 'partial'] %}
+                    <a href="{{ url_for('po_receive', po_id=po.id) }}" class="btn btn-sm btn-success">Receive</a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <p>No purchase orders found.</p>
+        <a href="{{ url_for('po_new') }}" class="btn btn-primary">Create First PO</a>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Outstanding Items Section -->
+{% if outstanding_items %}
+<div class="section-divider"></div>
+<h2>⚠️ Outstanding Items Awaiting Delivery</h2>
+<div class="outstanding-list">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>PO #</th>
+                <th>Job</th>
+                <th>Item</th>
+                <th>Category</th>
+                <th>Ordered</th>
+                <th>Received</th>
+                <th>Outstanding</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in outstanding_items %}
+            <tr>
+                <td><a href="{{ url_for('po_detail', po_id=item.po_id) }}">{{ item.po_number }}</a></td>
+                <td>
+                    {% if item.job_id %}
+                    <a href="{{ url_for('job_detail', job_id=item.job_id) }}">#{{ item.job_number }}{{ item.job_addendum }}</a>
+                    {% else %}—{% endif %}
+                </td>
+                <td>{{ item.description[:40] }}{% if item.description|length > 40 %}...{% endif %}</td>
+                <td>
+                    {% for code, name in po_item_categories %}
+                        {% if code == item.category %}{{ name }}{% endif %}
+                    {% endfor %}
+                </td>
+                <td>{{ item.quantity_ordered }} {{ item.unit }}</td>
+                <td>{{ item.quantity_received }} {{ item.unit }}</td>
+                <td><strong>{{ item.quantity_ordered - item.quantity_received }} {{ item.unit }}</strong></td>
+                <td>
+                    <span class="status-badge status-{{ item.status }}">
+                        {% for code, name in po_line_statuses %}
+                            {% if code == item.status %}{{ name }}{% endif %}
+                        {% endfor %}
+                    </span>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<style>
+.filter-bar {
+    background: white;
+    padding: 15px;
+    border-radius: var(--border-radius);
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+}
+
+.filter-form {
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.filter-form select, .filter-form input[type="text"] {
+    padding: 8px 12px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+}
+
+.data-table {
+    width: 100%;
+    background: white;
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+    border-collapse: collapse;
+}
+
+.data-table th, .data-table td {
+    padding: 12px 15px;
+    text-align: left;
+    border-bottom: 1px solid var(--gray-200);
+}
+
+.data-table th {
+    background: var(--gray-100);
+    font-weight: 600;
+    color: var(--gray-700);
+}
+
+.data-table tbody tr:hover {
+    background: var(--gray-50);
+}
+
+.po-link {
+    color: var(--primary);
+    font-weight: 600;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.85em;
+    font-weight: 500;
+}
+
+.status-draft { background: var(--gray-200); color: var(--gray-700); }
+.status-submitted { background: #cce5ff; color: #004085; }
+.status-confirmed { background: #d4edda; color: #155724; }
+.status-partial { background: #fff3cd; color: #856404; }
+.status-received { background: var(--success); color: white; }
+.status-cancelled { background: var(--gray-400); color: white; }
+
+.status-pending { background: var(--gray-200); color: var(--gray-700); }
+.status-ordered { background: #cce5ff; color: #004085; }
+.status-backordered { background: #f8d7da; color: #721c24; }
+
+.item-count {
+    font-weight: 600;
+}
+
+.received-indicator {
+    font-size: 0.85em;
+    color: var(--gray-500);
+}
+
+.text-danger {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.text-muted {
+    color: var(--gray-500);
+}
+
+.actions-cell {
+    display: flex;
+    gap: 5px;
+}
+
+.section-divider {
+    border-top: 2px solid var(--gray-200);
+    margin: 30px 0;
+}
+
+.outstanding-list {
+    margin-top: 15px;
+}
+
+.stat-card.stat-success {
+    background: linear-gradient(135deg, var(--success) 0%, #1e7e34 100%);
+    color: white;
+}
+.stat-card.stat-success .stat-link { color: rgba(255,255,255,0.9); }
+</style>
+{% endblock %}

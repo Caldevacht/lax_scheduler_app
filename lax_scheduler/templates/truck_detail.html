@@ -1,0 +1,566 @@
+{% extends "base.html" %}
+
+{% block title %}Truck Details - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🚚 Truck Details</h1>
+    <div class="header-actions">
+        <a href="{{ url_for('shipping_calendar', date=truck.scheduled_date) }}" class="btn btn-outline">📅 View on Calendar</a>
+        <a href="{{ url_for('truck_edit', truck_id=truck.id) }}" class="btn btn-primary">Edit Truck</a>
+        <a href="{{ url_for('truck_list') }}" class="btn btn-outline">← Back to Truck List</a>
+    </div>
+</div>
+
+<!-- Status Banner -->
+<div class="status-banner status-{{ truck.status }}">
+    <div class="status-info">
+        <span class="status-label">Status:</span>
+        <span class="status-value">{{ truck.status|replace('_', ' ')|title }}</span>
+    </div>
+    <div class="status-actions">
+        {% if truck.status == 'scheduled' %}
+        <form method="POST" action="{{ url_for('truck_update_status', truck_id=truck.id) }}" style="display:inline;">
+            <input type="hidden" name="status" value="expected_arrival">
+            <button type="submit" class="btn btn-sm btn-warning">Mark En Route</button>
+        </form>
+        <form method="POST" action="{{ url_for('truck_update_status', truck_id=truck.id) }}" style="display:inline;">
+            <input type="hidden" name="status" value="loading_unloading">
+            <button type="submit" class="btn btn-sm btn-primary">Start Loading/Unloading</button>
+        </form>
+        {% elif truck.status == 'expected_arrival' %}
+        <form method="POST" action="{{ url_for('truck_update_status', truck_id=truck.id) }}" style="display:inline;">
+            <input type="hidden" name="status" value="loading_unloading">
+            <button type="submit" class="btn btn-sm btn-primary">Arrived - Start Loading</button>
+        </form>
+        {% elif truck.status == 'loading_unloading' %}
+        <form method="POST" action="{{ url_for('truck_update_status', truck_id=truck.id) }}" style="display:inline;">
+            <input type="hidden" name="status" value="complete">
+            <button type="submit" class="btn btn-sm btn-success">Mark Complete</button>
+        </form>
+        {% endif %}
+        
+        {% if truck.status != 'cancelled' and truck.status != 'complete' %}
+        <form method="POST" action="{{ url_for('truck_update_status', truck_id=truck.id) }}" style="display:inline;">
+            <input type="hidden" name="status" value="cancelled">
+            <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Cancel this truck?')">Cancel</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="detail-grid">
+    <!-- Main Info -->
+    <div class="detail-card">
+        <h3>📋 Truck Information</h3>
+        <table class="detail-table">
+            <tr>
+                <th>Type:</th>
+                <td>
+                    {% if truck.truck_type == 'material_delivery' %}📦{% endif %}
+                    {% if truck.truck_type == 'inter_site' %}🔄{% endif %}
+                    {% if truck.truck_type == 'galvanizing' %}🔥{% endif %}
+                    {% if truck.truck_type == 'customer_delivery' %}🏢{% endif %}
+                    {{ truck.truck_type|replace('_', ' ')|title }}
+                </td>
+            </tr>
+            <tr>
+                <th>Scheduled Date:</th>
+                <td>{{ truck.scheduled_date }}</td>
+            </tr>
+            <tr>
+                <th>Time Window:</th>
+                <td>{{ truck.time_window|title }}</td>
+            </tr>
+            <tr>
+                <th>Priority:</th>
+                <td>
+                    {% if truck.priority == 'hot' %}
+                    <span class="badge badge-danger">🔥 HOT</span>
+                    {% elif truck.priority == 'rush' %}
+                    <span class="badge badge-warning">⚡ Rush</span>
+                    {% else %}
+                    <span class="badge badge-secondary">Normal</span>
+                    {% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th>Created By:</th>
+                <td>{{ truck.created_by }} on {{ truck.created_at[:10] if truck.created_at else 'N/A' }}</td>
+            </tr>
+        </table>
+    </div>
+    
+    <!-- Carrier Info -->
+    <div class="detail-card">
+        <h3>🚛 Carrier / Driver</h3>
+        <table class="detail-table">
+            <tr>
+                <th>Carrier:</th>
+                <td>
+                    {% if carrier %}
+                    <a href="{{ url_for('carrier_edit', carrier_id=carrier.id) }}">{{ carrier.name }}</a>
+                    {% if carrier.entity_type %}
+                    <span class="badge badge-info">{{ carrier.entity_type|replace('_', ' ')|title }}</span>
+                    {% endif %}
+                    {% else %}
+                    <em>No carrier assigned</em>
+                    {% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th>Driver:</th>
+                <td>{{ truck.driver_name or 'Not specified' }}</td>
+            </tr>
+            <tr>
+                <th>Driver Phone:</th>
+                <td>
+                    {% if truck.driver_phone %}
+                    <a href="tel:{{ truck.driver_phone }}">{{ truck.driver_phone }}</a>
+                    {% else %}
+                    Not specified
+                    {% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th>Trailer #:</th>
+                <td>{{ truck.trailer_number or 'Not specified' }}</td>
+            </tr>
+        </table>
+    </div>
+</div>
+
+<!-- Route Stops -->
+<div class="detail-section">
+    <h3>📍 Route Stops</h3>
+    
+    {% if stops %}
+    <div class="route-timeline">
+        {% for stop in stops %}
+        <div class="route-stop {% if stop.status == 'complete' %}complete{% endif %}">
+            <div class="stop-marker">
+                {% if stop.status == 'complete' %}✓{% else %}{{ stop.stop_order }}{% endif %}
+            </div>
+            <div class="stop-content">
+                <div class="stop-header">
+                    <strong>
+                        {% if stop.location_type == 'site_sg' %}🏭 Spring Grove{% endif %}
+                        {% if stop.location_type == 'site_ww' %}🏭 Westby{% endif %}
+                        {% if stop.location_type == 'galvanizer' %}🔥 Galvanizer{% endif %}
+                        {% if stop.location_type == 'customer' %}🏢 Customer{% endif %}
+                        {% if stop.location_type == 'vendor' %}📦 Vendor{% endif %}
+                    </strong>
+                    {% if stop.location_name %}
+                    <span class="stop-name">{{ stop.location_name }}</span>
+                    {% endif %}
+                </div>
+                <div class="stop-meta">
+                    <span class="stop-action-badge action-{{ stop.action }}">
+                        {% if stop.action == 'pickup' %}⬆️ Pickup{% endif %}
+                        {% if stop.action == 'dropoff' %}⬇️ Dropoff{% endif %}
+                        {% if stop.action == 'both' %}🔄 Pickup & Dropoff{% endif %}
+                    </span>
+                    <span class="stop-status">{{ stop.status|replace('_', ' ')|title }}</span>
+                </div>
+                {% if stop.notes %}
+                <div class="stop-notes">{{ stop.notes }}</div>
+                {% endif %}
+                
+                {% if stop.status != 'complete' %}
+                <div class="stop-actions">
+                    <form method="POST" action="{{ url_for('truck_stop_status', truck_id=truck.id, stop_id=stop.id) }}" style="display:inline;">
+                        {% if stop.status == 'pending' %}
+                        <input type="hidden" name="status" value="arrived">
+                        <button type="submit" class="btn btn-sm btn-outline">Mark Arrived</button>
+                        {% elif stop.status == 'arrived' %}
+                        <input type="hidden" name="status" value="loading_unloading">
+                        <button type="submit" class="btn btn-sm btn-outline">Start Loading</button>
+                        {% elif stop.status == 'loading_unloading' %}
+                        <input type="hidden" name="status" value="complete">
+                        <button type="submit" class="btn btn-sm btn-success">Complete Stop</button>
+                        {% endif %}
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state-sm">
+        <p>No route stops configured</p>
+        <a href="{{ url_for('truck_edit', truck_id=truck.id) }}" class="btn btn-outline btn-sm">Add Stops</a>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Jobs -->
+<div class="detail-section">
+    <h3>📋 Jobs on this Truck ({{ jobs|length }})</h3>
+    
+    {% if jobs %}
+    <div class="job-list">
+        {% for job in jobs %}
+        <div class="job-item">
+            <div class="job-main">
+                <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-number">#{{ job.number }}{{ job.addendum }}</a>
+                <span class="job-location">{{ job.location }}</span>
+            </div>
+            <div class="job-desc">{{ job.description or 'No description' }}</div>
+            {% if job.current_ship_date %}
+            <div class="job-ship">Ship: {{ job.current_ship_date }}</div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state-sm">
+        <p>No jobs assigned to this truck</p>
+        <a href="{{ url_for('truck_edit', truck_id=truck.id) }}" class="btn btn-outline btn-sm">Assign Jobs</a>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Attachments -->
+<div class="detail-section">
+    <h3>📎 Attachments ({{ files|length }})</h3>
+    
+    {% if files %}
+    <div class="file-grid">
+        {% for file in files %}
+        <div class="file-item">
+            <div class="file-icon">
+                {% if file.file_type in ['jpg', 'jpeg', 'png', 'gif'] %}📷{% else %}📄{% endif %}
+            </div>
+            <div class="file-info">
+                <a href="{{ url_for('static', filename='uploads/' + file.filename) }}" target="_blank">
+                    {{ file.original_filename }}
+                </a>
+                <small>{{ file.file_purpose|replace('_', ' ')|title if file.file_purpose else 'Other' }}</small>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state-sm">
+        <p>No attachments</p>
+    </div>
+    {% endif %}
+    
+    <div class="section-actions">
+        <a href="{{ url_for('file_upload', truck_id=truck.id) }}" class="btn btn-outline btn-sm">+ Upload File</a>
+    </div>
+</div>
+
+<!-- Notes -->
+{% if truck.notes %}
+<div class="detail-section">
+    <h3>📝 Notes</h3>
+    <div class="notes-content">
+        {{ truck.notes }}
+    </div>
+</div>
+{% endif %}
+
+<!-- Actions -->
+<div class="page-actions">
+    <a href="{{ url_for('truck_edit', truck_id=truck.id) }}" class="btn btn-primary">Edit Truck</a>
+    {% if truck.status not in ['complete', 'cancelled'] %}
+    <form method="POST" action="{{ url_for('truck_delete', truck_id=truck.id) }}" style="display:inline;">
+        <button type="submit" class="btn btn-danger" onclick="return confirm('Delete this truck? This cannot be undone.')">Delete Truck</button>
+    </form>
+    {% endif %}
+</div>
+
+<style>
+.status-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 20px;
+    border-radius: var(--border-radius);
+    margin-bottom: 25px;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+.status-banner.status-scheduled { background: var(--info); color: white; }
+.status-banner.status-expected_arrival { background: var(--warning); color: black; }
+.status-banner.status-loading_unloading { background: var(--maroon); color: white; }
+.status-banner.status-complete { background: var(--success); color: white; }
+.status-banner.status-cancelled { background: var(--gray-400); color: white; }
+
+.status-info {
+    font-size: 1.2em;
+}
+
+.status-label {
+    opacity: 0.8;
+}
+
+.status-value {
+    font-weight: bold;
+    margin-left: 10px;
+}
+
+.status-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.detail-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+    gap: 20px;
+    margin-bottom: 25px;
+}
+
+.detail-card {
+    background: white;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    padding: 20px;
+}
+
+.detail-card h3 {
+    margin-top: 0;
+    margin-bottom: 15px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--maroon);
+}
+
+.detail-table {
+    width: 100%;
+}
+
+.detail-table th {
+    text-align: left;
+    padding: 8px 15px 8px 0;
+    color: var(--gray-600);
+    width: 120px;
+    vertical-align: top;
+}
+
+.detail-table td {
+    padding: 8px 0;
+}
+
+.detail-section {
+    background: white;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.detail-section h3 {
+    margin-top: 0;
+    margin-bottom: 15px;
+}
+
+/* Route Timeline */
+.route-timeline {
+    position: relative;
+    padding-left: 40px;
+}
+
+.route-timeline::before {
+    content: '';
+    position: absolute;
+    left: 15px;
+    top: 20px;
+    bottom: 20px;
+    width: 2px;
+    background: var(--gray-300);
+}
+
+.route-stop {
+    position: relative;
+    margin-bottom: 20px;
+    padding: 15px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+    border-left: 3px solid var(--info);
+}
+
+.route-stop.complete {
+    border-left-color: var(--success);
+    opacity: 0.8;
+}
+
+.stop-marker {
+    position: absolute;
+    left: -35px;
+    top: 15px;
+    width: 24px;
+    height: 24px;
+    background: var(--info);
+    color: white;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 0.8em;
+}
+
+.route-stop.complete .stop-marker {
+    background: var(--success);
+}
+
+.stop-header {
+    margin-bottom: 8px;
+}
+
+.stop-name {
+    display: block;
+    font-size: 0.9em;
+    color: var(--gray-600);
+}
+
+.stop-meta {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.stop-action-badge {
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.8em;
+}
+
+.stop-action-badge.action-pickup { background: #d4edda; color: #155724; }
+.stop-action-badge.action-dropoff { background: #cce5ff; color: #004085; }
+.stop-action-badge.action-both { background: #fff3cd; color: #856404; }
+
+.stop-status {
+    font-size: 0.85em;
+    color: var(--gray-600);
+}
+
+.stop-notes {
+    font-size: 0.9em;
+    color: var(--gray-600);
+    margin-top: 8px;
+    padding: 8px;
+    background: white;
+    border-radius: 5px;
+}
+
+.stop-actions {
+    margin-top: 10px;
+}
+
+/* Job List */
+.job-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.job-item {
+    padding: 12px 15px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+    border-left: 3px solid var(--maroon);
+}
+
+.job-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 5px;
+}
+
+.job-number {
+    font-weight: bold;
+    font-size: 1.1em;
+}
+
+.job-location {
+    background: var(--maroon);
+    color: white;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.75em;
+}
+
+.job-desc {
+    color: var(--gray-600);
+    font-size: 0.9em;
+}
+
+.job-ship {
+    font-size: 0.85em;
+    color: var(--gray-500);
+    margin-top: 5px;
+}
+
+/* Files */
+.file-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 10px;
+}
+
+.file-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+}
+
+.file-icon {
+    font-size: 1.5em;
+}
+
+.file-info a {
+    display: block;
+    word-break: break-all;
+}
+
+.file-info small {
+    color: var(--gray-600);
+}
+
+.section-actions {
+    margin-top: 15px;
+    padding-top: 15px;
+    border-top: 1px solid var(--gray-200);
+}
+
+.empty-state-sm {
+    text-align: center;
+    padding: 30px;
+    color: var(--gray-500);
+}
+
+.notes-content {
+    padding: 15px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+    white-space: pre-wrap;
+}
+
+.page-actions {
+    display: flex;
+    gap: 15px;
+    padding: 20px 0;
+}
+
+@media (max-width: 768px) {
+    .detail-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .status-banner {
+        flex-direction: column;
+        text-align: center;
+    }
+}
+</style>
+{% endblock %}

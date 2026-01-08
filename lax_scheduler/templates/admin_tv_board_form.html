@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+
+{% block title %}{% if board %}Edit TV Board{% else %}Create TV Board{% endif %} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{% if board %}Edit TV Board{% else %}Create TV Board{% endif %}</h1>
+    <a href="{{ url_for('admin_tv_boards') }}" class="btn btn-outline">← Back to Boards</a>
+</div>
+
+<form method="POST" class="tv-board-form">
+    <div class="form-section">
+        <h2>Board Settings</h2>
+        
+        <div class="form-group">
+            <label for="name">Board Name *</label>
+            <input type="text" id="name" name="name" required
+                   value="{{ board.name if board else '' }}"
+                   placeholder="e.g., Shop Floor TV 1, Front Office Display">
+        </div>
+        
+        <div class="form-group">
+            <label for="location_filter">Default Location Filter</label>
+            <select id="location_filter" name="location_filter">
+                <option value="All" {% if board and board.location_filter == 'All' %}selected{% endif %}>All Locations</option>
+                <option value="SG" {% if board and board.location_filter == 'SG' %}selected{% endif %}>Spring Grove (SG)</option>
+                <option value="WW" {% if board and board.location_filter == 'WW' %}selected{% endif %}>Westby (WW)</option>
+            </select>
+            <small class="form-help">Viewers can still change this on the display itself.</small>
+        </div>
+    </div>
+    
+    <div class="form-section">
+        <h2>Select Workcenters (2-6)</h2>
+        <p class="form-help">Choose which workcenters to display as columns on this board. Select 2-6 workcenters.</p>
+        
+        <div class="workcenter-selector">
+            {% for wc in workcenters %}
+            <label class="workcenter-option {% if current_workcenters and wc in current_workcenters %}selected{% endif %}">
+                <input type="checkbox" name="workcenters" value="{{ wc }}"
+                       {% if current_workcenters and wc in current_workcenters %}checked{% endif %}
+                       onchange="updateSelection(this)">
+                <span class="wc-name">{{ wc }}</span>
+                <span class="wc-check">✓</span>
+            </label>
+            {% endfor %}
+        </div>
+        
+        <div class="selection-info">
+            <span id="selection-count">0</span> selected (minimum 2, maximum 6)
+        </div>
+    </div>
+    
+    <div class="form-section preview-section">
+        <h2>Preview</h2>
+        <div id="board-preview" class="board-preview">
+            <p class="preview-placeholder">Select workcenters above to see preview</p>
+        </div>
+    </div>
+    
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-lg" id="submit-btn" disabled>
+            {% if board %}Update Board{% else %}Create Board{% endif %}
+        </button>
+        <a href="{{ url_for('admin_tv_boards') }}" class="btn btn-outline btn-lg">Cancel</a>
+    </div>
+</form>
+
+<style>
+.workcenter-selector {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.workcenter-option {
+    display: flex;
+    align-items: center;
+    padding: 12px 15px;
+    background: var(--gray-100);
+    border: 2px solid var(--gray-200);
+    border-radius: var(--border-radius);
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.workcenter-option:hover {
+    border-color: var(--primary);
+}
+
+.workcenter-option.selected {
+    background: rgba(128, 0, 0, 0.1);
+    border-color: var(--primary);
+}
+
+.workcenter-option input {
+    display: none;
+}
+
+.wc-name {
+    flex: 1;
+    font-weight: 500;
+}
+
+.wc-check {
+    display: none;
+    color: var(--primary);
+    font-weight: bold;
+}
+
+.workcenter-option.selected .wc-check {
+    display: inline;
+}
+
+.selection-info {
+    text-align: center;
+    padding: 10px;
+    background: var(--gray-100);
+    border-radius: var(--border-radius);
+    font-weight: 500;
+}
+
+.preview-section {
+    background: #1a1a2e;
+    color: white;
+}
+
+.preview-section h2 {
+    color: white;
+    border-bottom-color: rgba(255,255,255,0.2);
+}
+
+.board-preview {
+    display: flex;
+    gap: 10px;
+    min-height: 200px;
+    overflow-x: auto;
+}
+
+.preview-placeholder {
+    color: rgba(255,255,255,0.5);
+    text-align: center;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.preview-column {
+    flex: 1;
+    min-width: 150px;
+    background: #2d2d44;
+    border-radius: 8px;
+    padding: 10px;
+}
+
+.preview-column-header {
+    background: var(--primary);
+    color: white;
+    padding: 10px;
+    border-radius: 6px;
+    text-align: center;
+    font-weight: 600;
+    margin-bottom: 10px;
+    font-size: 0.9em;
+}
+
+.preview-job {
+    background: rgba(255,255,255,0.1);
+    padding: 8px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    font-size: 0.8em;
+}
+</style>
+
+<script>
+function updateSelection(checkbox) {
+    const label = checkbox.closest('.workcenter-option');
+    if (checkbox.checked) {
+        label.classList.add('selected');
+    } else {
+        label.classList.remove('selected');
+    }
+    updateCount();
+    updatePreview();
+}
+
+function updateCount() {
+    const checked = document.querySelectorAll('input[name="workcenters"]:checked');
+    const count = checked.length;
+    document.getElementById('selection-count').textContent = count;
+    
+    const btn = document.getElementById('submit-btn');
+    btn.disabled = (count < 2 || count > 6);
+}
+
+function updatePreview() {
+    const checked = document.querySelectorAll('input[name="workcenters"]:checked');
+    const preview = document.getElementById('board-preview');
+    
+    if (checked.length === 0) {
+        preview.innerHTML = '<p class="preview-placeholder">Select workcenters above to see preview</p>';
+        return;
+    }
+    
+    let html = '';
+    checked.forEach(cb => {
+        const name = cb.value;
+        html += `
+            <div class="preview-column">
+                <div class="preview-column-header">${name}</div>
+                <div class="preview-job">Job #1234</div>
+                <div class="preview-job">Job #1235</div>
+                <div class="preview-job">Job #1236</div>
+            </div>
+        `;
+    });
+    preview.innerHTML = html;
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    updateCount();
+    updatePreview();
+});
+</script>
+{% endblock %}

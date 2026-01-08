@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+
+{% block title %}BoL #{{ bol.bol_number }} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Bill of Lading #{{ bol.bol_number }}</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('bol_edit', bol_id=bol.id) }}" class="btn btn-outline">Edit</a>
+        <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline">← Back</a>
+    </div>
+</div>
+
+<div class="bol-detail-grid">
+    <div class="bol-info-section">
+        <h2>Shipment Details</h2>
+        <div class="info-grid">
+            <div class="info-item">
+                <span class="info-label">Type</span>
+                <span class="info-value">
+                    <span class="type-badge type-{{ bol.shipment_type }}">{{ bol.shipment_type|title }}</span>
+                </span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Status</span>
+                <span class="info-value">
+                    <span class="status-badge status-{{ bol.status }}">{{ bol.status|title }}</span>
+                </span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Order Date</span>
+                <span class="info-value">{{ bol.order_date or '—' }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Ship Date</span>
+                <span class="info-value">{{ bol.ship_date or '—' }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Received Date</span>
+                <span class="info-value">{{ bol.received_date or '—' }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Weight</span>
+                <span class="info-value">{{ bol.weight or '—' }} lbs</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Carrier</span>
+                <span class="info-value">{{ carrier.name if carrier else '—' }}</span>
+            </div>
+            {% if bol.vendor_id %}
+            <div class="info-item">
+                <span class="info-label">Vendor</span>
+                <span class="info-value">{{ vendor.name if vendor else '—' }}</span>
+            </div>
+            {% endif %}
+            {% if bol.destination %}
+            <div class="info-item full-width">
+                <span class="info-label">Destination</span>
+                <span class="info-value">{{ bol.destination }}</span>
+            </div>
+            {% endif %}
+            {% if bol.expected_return %}
+            <div class="info-item">
+                <span class="info-label">Expected Return</span>
+                <span class="info-value">{{ bol.expected_return }}</span>
+            </div>
+            {% endif %}
+        </div>
+        
+        {% if bol.notes %}
+        <div class="bol-notes">
+            <h3>Notes</h3>
+            <p>{{ bol.notes }}</p>
+        </div>
+        {% endif %}
+        
+        {% if bol.attachment_path %}
+        <div class="bol-attachment">
+            <h3>Attachment</h3>
+            <a href="{{ url_for('static', filename='uploads/' + bol.attachment_path) }}" target="_blank" class="btn btn-outline">
+                📎 View Document
+            </a>
+        </div>
+        {% endif %}
+        
+        <!-- Status Update Actions -->
+        <div class="bol-actions">
+            <h3>Update Status</h3>
+            {% if bol.status == 'pending' %}
+            <form method="POST" action="{{ url_for('bol_update_status', bol_id=bol.id) }}" style="display:inline;">
+                <input type="hidden" name="status" value="shipped">
+                <input type="date" name="ship_date" required>
+                <button type="submit" class="btn btn-primary">Mark Shipped</button>
+            </form>
+            {% elif bol.status == 'shipped' %}
+            <form method="POST" action="{{ url_for('bol_update_status', bol_id=bol.id) }}" style="display:inline;">
+                <input type="hidden" name="status" value="received">
+                <input type="date" name="received_date" required>
+                <button type="submit" class="btn btn-success">Mark Received</button>
+            </form>
+            {% endif %}
+            
+            {% if bol.status == 'received' and not bol.entered_stock %}
+            <form method="POST" action="{{ url_for('bol_enter_stock', bol_id=bol.id) }}" style="display:inline; margin-left:10px;">
+                <button type="submit" class="btn btn-outline">✓ Entered into Stock System</button>
+            </form>
+            {% elif bol.entered_stock %}
+            <span class="stock-entered">✓ Entered into stock by {{ bol.entered_stock_by }} on {{ bol.entered_stock_date }}</span>
+            {% endif %}
+        </div>
+    </div>
+    
+    <div class="bol-jobs-section">
+        <h2>Jobs on this Shipment ({{ jobs|length }})</h2>
+        {% if jobs %}
+        <div class="job-list">
+            {% for job in jobs %}
+            <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-list-item">
+                <div class="job-list-main">
+                    <span class="job-number">#{{ job.number }}{{ job.addendum }}</span>
+                    <span class="job-desc">{{ job.description or 'No description' }}</span>
+                </div>
+                <div class="job-list-meta">
+                    <span>{{ job.location }}</span>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-message">No jobs assigned to this BoL.</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="form-section">
+    <h2>Heat Numbers</h2>
+    <p><a href="{{ url_for('bol_heat_numbers', bol_id=bol.id) }}">Manage Heat Numbers for this BoL →</a></p>
+    
+    {% if heat_numbers %}
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Heat #</th>
+                <th>Material</th>
+                <th>Job</th>
+                <th>Mill Cert</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for hn in heat_numbers %}
+            <tr>
+                <td><strong>{{ hn.heat_number }}</strong></td>
+                <td>{{ hn.material_description or '—' }}</td>
+                <td>#{{ hn.job_number }}{{ hn.job_addendum }}</td>
+                <td>
+                    {% if hn.mill_cert_path %}
+                    <a href="{{ url_for('static', filename='uploads/' + hn.mill_cert_path) }}" target="_blank">📄 View</a>
+                    {% else %}
+                    <span class="missing">Missing</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <a href="{{ url_for('heat_number_edit', heat_id=hn.id) }}" class="btn btn-sm btn-outline">Edit</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-message">No heat numbers recorded for this shipment.</p>
+    <a href="{{ url_for('heat_number_new', bol_id=bol.id) }}" class="btn btn-outline">+ Add Heat Number</a>
+    {% endif %}
+</div>
+
+<style>
+.bol-detail-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 25px;
+    margin-bottom: 25px;
+}
+
+@media (max-width: 900px) {
+    .bol-detail-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.bol-info-section, .bol-jobs-section {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 25px;
+    box-shadow: var(--shadow);
+}
+
+.bol-info-section h2, .bol-jobs-section h2 {
+    color: var(--primary);
+    margin-bottom: 20px;
+}
+
+.bol-notes, .bol-attachment, .bol-actions {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--gray-200);
+}
+
+.bol-notes h3, .bol-attachment h3, .bol-actions h3 {
+    font-size: 1em;
+    margin-bottom: 10px;
+}
+
+.stock-entered {
+    color: var(--success);
+    font-size: 0.9em;
+    margin-left: 15px;
+}
+
+.type-badge {
+    padding: 4px 12px;
+    border-radius: 15px;
+    font-size: 0.9em;
+    font-weight: 500;
+}
+
+.type-inbound { background: #d4edda; color: #155724; }
+.type-outbound { background: #cce5ff; color: #004085; }
+.type-galvanizing { background: #fff3cd; color: #856404; }
+.type-transfer { background: #e2e3e5; color: #383d41; }
+
+.status-badge {
+    padding: 4px 12px;
+    border-radius: 15px;
+    font-size: 0.9em;
+}
+
+.status-pending { background: var(--warning); color: #000; }
+.status-shipped { background: var(--info); color: white; }
+.status-received { background: var(--success); color: white; }
+
+.missing {
+    color: var(--danger);
+    font-style: italic;
+}
+
+.info-item.full-width {
+    grid-column: span 2;
+}
+</style>
+{% endblock %}

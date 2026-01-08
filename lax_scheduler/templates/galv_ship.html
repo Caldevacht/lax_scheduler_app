@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}Ship to Galvanizer - Job #{{ job.number }}{{ job.addendum }} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Ship to Galvanizer</h1>
+    <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline">← Back to Shipping</a>
+</div>
+
+<div class="galv-ship-form">
+    <div class="job-summary">
+        <h2>Job #{{ job.number }}{{ job.addendum }}</h2>
+        <p>{{ job.description or 'No description' }}</p>
+        <p>Ship Date: {{ job.current_ship_date or 'Not set' }}</p>
+    </div>
+    
+    <form method="POST">
+        <div class="form-section">
+            <h2>Galvanizing Details</h2>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="vendor_id">Galvanizer *</label>
+                    <select id="vendor_id" name="vendor_id" required>
+                        <option value="">Select galvanizer...</option>
+                        {% for vendor in galvanizers %}
+                        <option value="{{ vendor.id }}">{{ vendor.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label for="carrier_id">Carrier</label>
+                    <select id="carrier_id" name="carrier_id">
+                        <option value="">Select carrier...</option>
+                        {% for carrier in carriers %}
+                        <option value="{{ carrier.id }}">{{ carrier.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="ship_date">Ship Date *</label>
+                    <input type="date" id="ship_date" name="ship_date" required value="{{ today }}">
+                </div>
+                
+                <div class="form-group">
+                    <label for="expected_return">Expected Return Date *</label>
+                    <input type="date" id="expected_return" name="expected_return" required>
+                    <small class="form-help">Contact galvanizer to confirm scheduling!</small>
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label for="bol_number">BoL Number</label>
+                <input type="text" id="bol_number" name="bol_number" placeholder="Bill of Lading number">
+            </div>
+            
+            <div class="form-group">
+                <label for="weight">Weight (lbs)</label>
+                <input type="number" id="weight" name="weight" step="0.01">
+            </div>
+            
+            <div class="form-group">
+                <label for="notes">Notes</label>
+                <textarea id="notes" name="notes" rows="3" placeholder="Any special instructions..."></textarea>
+            </div>
+        </div>
+        
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-lg">Ship to Galvanizer</button>
+            <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline btn-lg">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<style>
+.galv-ship-form {
+    max-width: 700px;
+}
+
+.job-summary {
+    background: var(--gray-100);
+    padding: 20px;
+    border-radius: var(--border-radius);
+    margin-bottom: 25px;
+}
+
+.job-summary h2 {
+    color: var(--primary);
+    margin-bottom: 10px;
+}
+</style>
+{% endblock %}

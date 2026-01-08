@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+
+{% block title %}Heat Number History - {{ heat.heat_number }} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Heat Number History: {{ heat.heat_number }}</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('heat_number_edit', heat_id=heat.id) }}" class="btn btn-outline">Edit</a>
+        <a href="{{ url_for('heat_number_list') }}" class="btn btn-outline">← Back to List</a>
+    </div>
+</div>
+
+<div class="heat-detail-grid">
+    <div class="heat-info-section">
+        <h2>Current Information</h2>
+        <div class="info-grid">
+            <div class="info-item">
+                <span class="info-label">Heat Number</span>
+                <span class="info-value"><strong>{{ heat.heat_number }}</strong></span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Material</span>
+                <span class="info-value">{{ heat.material_description or '—' }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Job</span>
+                <span class="info-value">
+                    {% if heat.job_id %}
+                    <a href="{{ url_for('job_detail', job_id=heat.job_id) }}">#{{ job.number }}{{ job.addendum }}</a>
+                    {% else %}
+                    Not assigned
+                    {% endif %}
+                </span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">BoL</span>
+                <span class="info-value">
+                    {% if heat.bol_id %}
+                    <a href="{{ url_for('bol_detail', bol_id=heat.bol_id) }}">{{ bol.bol_number }}</a>
+                    {% else %}
+                    Not linked
+                    {% endif %}
+                </span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Country of Origin</span>
+                <span class="info-value">{{ heat.country_of_origin or '—' }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Weight</span>
+                <span class="info-value">{{ heat.weight or '—' }} lbs</span>
+            </div>
+        </div>
+        
+        {% if heat.mill_cert_path %}
+        <div class="mill-cert-section">
+            <h3>Mill Certificate</h3>
+            <a href="{{ url_for('static', filename='uploads/' + heat.mill_cert_path) }}" target="_blank" class="btn btn-outline">
+                📄 View Current Certificate
+            </a>
+        </div>
+        {% endif %}
+    </div>
+    
+    <div class="heat-history-section">
+        <h2>Change History</h2>
+        
+        {% if history %}
+        <div class="history-timeline">
+            {% for entry in history %}
+            <div class="history-item">
+                <div class="history-date">
+                    <strong>{{ entry.changed_at }}</strong>
+                    <span class="history-user">by {{ entry.changed_by }}</span>
+                </div>
+                <div class="history-content">
+                    <span class="change-reason-badge">{{ entry.change_reason|replace('_', ' ')|title }}</span>
+                    
+                    {% if entry.old_heat_number != entry.new_heat_number %}
+                    <div class="change-detail">
+                        <span class="field-name">Heat Number:</span>
+                        <span class="old-value">{{ entry.old_heat_number }}</span>
+                        →
+                        <span class="new-value">{{ entry.new_heat_number }}</span>
+                    </div>
+                    {% endif %}
+                    
+                    {% if entry.old_job_id != entry.new_job_id %}
+                    <div class="change-detail">
+                        <span class="field-name">Job:</span>
+                        <span class="old-value">{{ entry.old_job_number or 'None' }}</span>
+                        →
+                        <span class="new-value">{{ entry.new_job_number or 'None' }}</span>
+                    </div>
+                    {% endif %}
+                    
+                    {% if entry.old_mill_cert != entry.new_mill_cert %}
+                    <div class="change-detail">
+                        <span class="field-name">Mill Cert:</span>
+                        {% if entry.old_mill_cert %}
+                        <a href="{{ url_for('static', filename='uploads/' + entry.old_mill_cert) }}" class="old-value">Old Cert</a>
+                        {% else %}
+                        <span class="old-value">None</span>
+                        {% endif %}
+                        →
+                        {% if entry.new_mill_cert %}
+                        <a href="{{ url_for('static', filename='uploads/' + entry.new_mill_cert) }}" class="new-value">New Cert</a>
+                        {% else %}
+                        <span class="new-value">Removed</span>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    
+                    {% if entry.change_notes %}
+                    <div class="change-notes">
+                        <em>{{ entry.change_notes }}</em>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-message">No changes recorded. This heat number was created on {{ heat.created_at }} by {{ heat.created_by }}.</p>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+.heat-detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 25px;
+}
+
+@media (max-width: 900px) {
+    .heat-detail-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.heat-info-section, .heat-history-section {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 25px;
+    box-shadow: var(--shadow);
+}
+
+.heat-info-section h2, .heat-history-section h2 {
+    color: var(--primary);
+    margin-bottom: 20px;
+}
+
+.mill-cert-section {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--gray-200);
+}
+
+.mill-cert-section h3 {
+    font-size: 1em;
+    margin-bottom: 10px;
+}
+
+.history-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.history-item {
+    border-left: 3px solid var(--primary);
+    padding-left: 15px;
+}
+
+.history-date {
+    margin-bottom: 8px;
+}
+
+.history-user {
+    color: var(--gray-600);
+    font-size: 0.9em;
+    margin-left: 10px;
+}
+
+.history-content {
+    background: var(--gray-100);
+    padding: 15px;
+    border-radius: var(--border-radius);
+}
+
+.change-reason-badge {
+    display: inline-block;
+    background: var(--warning);
+    padding: 3px 10px;
+    border-radius: 10px;
+    font-size: 0.85em;
+    margin-bottom: 10px;
+}
+
+.change-detail {
+    margin: 8px 0;
+    font-size: 0.95em;
+}
+
+.field-name {
+    font-weight: 500;
+    margin-right: 5px;
+}
+
+.old-value {
+    color: var(--danger);
+    text-decoration: line-through;
+}
+
+.new-value {
+    color: var(--success);
+    font-weight: 500;
+}
+
+.change-notes {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--gray-300);
+    color: var(--gray-600);
+}
+</style>
+{% endblock %}

@@ -1,0 +1,335 @@
+{% extends "base.html" %}
+
+{% block title %}QC Photo Documentation - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📸 QC Photo Documentation</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('qc_photo_upload') }}" class="btn btn-primary">+ Upload Photo</a>
+        <a href="{{ url_for('station', workcenter='Quality_Control') }}" class="btn btn-outline">← Back to QC Station</a>
+    </div>
+</div>
+
+<div class="qc-filters">
+    <form method="GET" class="filter-form">
+        <div class="filter-group">
+            <label>Job:</label>
+            <select name="job_id" onchange="this.form.submit()">
+                <option value="">All Jobs</option>
+                {% for job in jobs %}
+                <option value="{{ job.id }}" {% if job_filter == job.id %}selected{% endif %}>
+                    #{{ job.number }}{{ job.addendum }} - {{ job.description[:30] if job.description else 'No desc' }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="filter-group">
+            <label>Stage:</label>
+            <select name="stage" onchange="this.form.submit()">
+                <option value="">All Stages</option>
+                {% for stage in photo_stages %}
+                <option value="{{ stage }}" {% if stage_filter == stage %}selected{% endif %}>{{ stage }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </form>
+</div>
+
+<!-- Stage Summary -->
+<div class="stage-summary">
+    {% for stage in photo_stages %}
+    <div class="stage-card">
+        <div class="stage-icon">
+            {% if stage == 'Post-Paint' %}🎨{% elif stage == 'Before Departure' %}📦{% else %}🚚{% endif %}
+        </div>
+        <div class="stage-name">{{ stage }}</div>
+        <div class="stage-count">{{ stage_counts.get(stage, 0) }} photos</div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if photos %}
+<!-- Photo Grid by Stage -->
+{% for stage in photo_stages %}
+{% set stage_photos = photos | selectattr('photo_stage', 'equalto', stage) | list %}
+{% if stage_photos and (not stage_filter or stage_filter == stage) %}
+<div class="photo-stage-section">
+    <h2 class="stage-header">
+        {% if stage == 'Post-Paint' %}🎨{% elif stage == 'Before Departure' %}📦{% else %}🚚{% endif %}
+        {{ stage }}
+        <span class="photo-count">({{ stage_photos|length }})</span>
+    </h2>
+    
+    <div class="photo-grid">
+        {% for photo in stage_photos %}
+        <div class="photo-card" onclick="openLightbox('{{ url_for('static', filename='uploads/' + photo.filename) }}', '{{ photo.original_filename }}', '{{ photo.job_number }}{{ photo.job_addendum }}', '{{ photo.description or '' }}', '{{ photo.uploaded_by }}', '{{ photo.uploaded_at }}')">
+            <div class="photo-thumbnail">
+                <img src="{{ url_for('static', filename='uploads/' + photo.filename) }}" 
+                     alt="{{ photo.original_filename }}" loading="lazy">
+            </div>
+            <div class="photo-info">
+                <span class="photo-job">Job #{{ photo.job_number }}{{ photo.job_addendum }}</span>
+                {% if photo.description %}
+                <span class="photo-desc">{{ photo.description[:40] }}{% if photo.description|length > 40 %}...{% endif %}</span>
+                {% endif %}
+                <span class="photo-meta">{{ photo.uploaded_by }} • {{ photo.uploaded_at[:10] }}</span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endfor %}
+
+<!-- Photos without stage -->
+{% set unstaged = photos | selectattr('photo_stage', 'equalto', None) | list %}
+{% if unstaged and not stage_filter %}
+<div class="photo-stage-section">
+    <h2 class="stage-header">📷 Other Photos <span class="photo-count">({{ unstaged|length }})</span></h2>
+    <div class="photo-grid">
+        {% for photo in unstaged %}
+        <div class="photo-card" onclick="openLightbox('{{ url_for('static', filename='uploads/' + photo.filename) }}', '{{ photo.original_filename }}', '{{ photo.job_number }}{{ photo.job_addendum }}', '{{ photo.description or '' }}', '{{ photo.uploaded_by }}', '{{ photo.uploaded_at }}')">
+            <div class="photo-thumbnail">
+                <img src="{{ url_for('static', filename='uploads/' + photo.filename) }}" 
+                     alt="{{ photo.original_filename }}" loading="lazy">
+            </div>
+            <div class="photo-info">
+                <span class="photo-job">Job #{{ photo.job_number }}{{ photo.job_addendum }}</span>
+                <span class="photo-meta">{{ photo.uploaded_by }} • {{ photo.uploaded_at[:10] }}</span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% else %}
+<div class="empty-state">
+    <p>No photos uploaded yet.</p>
+    <a href="{{ url_for('qc_photo_upload') }}" class="btn btn-primary">Upload First Photo</a>
+</div>
+{% endif %}
+
+<!-- Lightbox Modal -->
+<div id="lightbox" class="lightbox" onclick="closeLightbox()">
+    <div class="lightbox-content" onclick="event.stopPropagation()">
+        <button class="lightbox-close" onclick="closeLightbox()">×</button>
+        <img id="lightbox-img" src="" alt="">
+        <div class="lightbox-info">
+            <h3 id="lightbox-job"></h3>
+            <p id="lightbox-desc"></p>
+            <p id="lightbox-meta"></p>
+            <a id="lightbox-download" href="" download class="btn btn-outline btn-sm">Download Original</a>
+        </div>
+    </div>
+</div>
+
+<style>
+.qc-filters {
+    background: white;
+    padding: 15px 20px;
+    border-radius: var(--border-radius);
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+}
+
+.filter-form {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.filter-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.filter-group select {
+    padding: 8px 12px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    min-width: 200px;
+}
+
+.stage-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 15px;
+    margin-bottom: 30px;
+}
+
+.stage-card {
+    background: white;
+    padding: 20px;
+    border-radius: var(--border-radius);
+    text-align: center;
+    box-shadow: var(--shadow);
+}
+
+.stage-icon {
+    font-size: 2em;
+    margin-bottom: 10px;
+}
+
+.stage-name {
+    font-weight: 600;
+    color: var(--gray-700);
+}
+
+.stage-count {
+    color: var(--gray-500);
+    font-size: 0.9em;
+}
+
+.photo-stage-section {
+    margin-bottom: 40px;
+}
+
+.stage-header {
+    color: var(--primary);
+    border-bottom: 2px solid var(--primary);
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+}
+
+.photo-count {
+    font-weight: normal;
+    color: var(--gray-500);
+    font-size: 0.8em;
+}
+
+.photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 20px;
+}
+
+.photo-card {
+    background: white;
+    border-radius: var(--border-radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.photo-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-lg);
+}
+
+.photo-thumbnail {
+    height: 150px;
+    overflow: hidden;
+}
+
+.photo-thumbnail img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.photo-info {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.photo-job {
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.photo-desc {
+    color: var(--gray-600);
+    font-size: 0.9em;
+}
+
+.photo-meta {
+    color: var(--gray-500);
+    font-size: 0.8em;
+}
+
+/* Lightbox */
+.lightbox {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0,0,0,0.9);
+    z-index: 1000;
+    justify-content: center;
+    align-items: center;
+}
+
+.lightbox.active {
+    display: flex;
+}
+
+.lightbox-content {
+    max-width: 90%;
+    max-height: 90%;
+    position: relative;
+}
+
+.lightbox-close {
+    position: absolute;
+    top: -40px;
+    right: 0;
+    background: none;
+    border: none;
+    color: white;
+    font-size: 2em;
+    cursor: pointer;
+}
+
+.lightbox-content img {
+    max-width: 100%;
+    max-height: 70vh;
+    border-radius: var(--border-radius);
+}
+
+.lightbox-info {
+    background: white;
+    padding: 15px;
+    border-radius: 0 0 var(--border-radius) var(--border-radius);
+    margin-top: -5px;
+}
+
+.lightbox-info h3 {
+    margin: 0 0 5px 0;
+    color: var(--primary);
+}
+
+.lightbox-info p {
+    margin: 5px 0;
+    color: var(--gray-600);
+}
+</style>
+
+<script>
+function openLightbox(src, filename, job, desc, uploadedBy, uploadedAt) {
+    document.getElementById('lightbox-img').src = src;
+    document.getElementById('lightbox-job').textContent = 'Job #' + job;
+    document.getElementById('lightbox-desc').textContent = desc || '';
+    document.getElementById('lightbox-meta').textContent = 'Uploaded by ' + uploadedBy + ' on ' + uploadedAt;
+    document.getElementById('lightbox-download').href = src;
+    document.getElementById('lightbox-download').download = filename;
+    document.getElementById('lightbox').classList.add('active');
+}
+
+function closeLightbox() {
+    document.getElementById('lightbox').classList.remove('active');
+}
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeLightbox();
+});
+</script>
+{% endblock %}

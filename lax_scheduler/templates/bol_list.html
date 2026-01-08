@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+
+{% block title %}Bills of Lading - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Bills of Lading</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('bol_new') }}" class="btn btn-primary">+ New BoL</a>
+        <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline">← Dashboard</a>
+    </div>
+</div>
+
+<div class="filter-bar">
+    <div class="filter-group">
+        <label>Type:</label>
+        <a href="{{ url_for('bol_list', type='all') }}" class="filter-btn {% if type_filter == 'all' %}active{% endif %}">All</a>
+        <a href="{{ url_for('bol_list', type='inbound') }}" class="filter-btn {% if type_filter == 'inbound' %}active{% endif %}">Inbound</a>
+        <a href="{{ url_for('bol_list', type='outbound') }}" class="filter-btn {% if type_filter == 'outbound' %}active{% endif %}">Outbound</a>
+        <a href="{{ url_for('bol_list', type='galvanizing') }}" class="filter-btn {% if type_filter == 'galvanizing' %}active{% endif %}">Galvanizing</a>
+        <a href="{{ url_for('bol_list', type='transfer') }}" class="filter-btn {% if type_filter == 'transfer' %}active{% endif %}">Transfer</a>
+    </div>
+    
+    <div class="filter-group">
+        <label>Status:</label>
+        <a href="{{ url_for('bol_list', type=type_filter, status='all') }}" class="filter-btn {% if status_filter == 'all' %}active{% endif %}">All</a>
+        <a href="{{ url_for('bol_list', type=type_filter, status='pending') }}" class="filter-btn {% if status_filter == 'pending' %}active{% endif %}">Pending</a>
+        <a href="{{ url_for('bol_list', type=type_filter, status='shipped') }}" class="filter-btn {% if status_filter == 'shipped' %}active{% endif %}">Shipped</a>
+        <a href="{{ url_for('bol_list', type=type_filter, status='received') }}" class="filter-btn {% if status_filter == 'received' %}active{% endif %}">Received</a>
+    </div>
+    
+    <div class="search-group">
+        <form method="GET">
+            <input type="hidden" name="type" value="{{ type_filter }}">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="text" name="q" value="{{ search_query }}" placeholder="Search BoL #, Job #...">
+            <button type="submit" class="btn btn-outline">Search</button>
+        </form>
+    </div>
+</div>
+
+{% if bols %}
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>BoL #</th>
+            <th>Type</th>
+            <th>Order Date</th>
+            <th>Ship Date</th>
+            <th>Received</th>
+            <th>Carrier</th>
+            <th>Jobs</th>
+            <th>Weight</th>
+            <th>Status</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for bol in bols %}
+        <tr>
+            <td><strong>{{ bol.bol_number }}</strong></td>
+            <td><span class="type-badge type-{{ bol.shipment_type }}">{{ bol.shipment_type }}</span></td>
+            <td>{{ bol.order_date or '—' }}</td>
+            <td>{{ bol.ship_date or '—' }}</td>
+            <td>{{ bol.received_date or '—' }}</td>
+            <td>{{ bol.carrier_name or '—' }}</td>
+            <td>{{ bol.job_count }}</td>
+            <td>{{ bol.weight or '—' }}</td>
+            <td><span class="status-badge status-{{ bol.status }}">{{ bol.status }}</span></td>
+            <td>
+                <a href="{{ url_for('bol_detail', bol_id=bol.id) }}" class="btn btn-sm btn-outline">View</a>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="empty-state">
+    <p>No bills of lading found.</p>
+    <a href="{{ url_for('bol_new') }}" class="btn btn-primary">Create First BoL</a>
+</div>
+{% endif %}
+
+<style>
+.filter-bar {
+    background: white;
+    padding: 20px;
+    border-radius: var(--border-radius);
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: center;
+}
+
+.filter-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.filter-group label {
+    font-weight: 500;
+    color: var(--gray-600);
+}
+
+.filter-btn {
+    padding: 6px 14px;
+    background: var(--gray-100);
+    border-radius: 15px;
+    text-decoration: none;
+    color: var(--gray-700);
+    font-size: 0.9em;
+}
+
+.filter-btn.active {
+    background: var(--primary);
+    color: white;
+}
+
+.search-group {
+    margin-left: auto;
+}
+
+.search-group form {
+    display: flex;
+    gap: 10px;
+}
+
+.search-group input[type="text"] {
+    padding: 8px 12px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    width: 200px;
+}
+
+.type-badge {
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.8em;
+    font-weight: 500;
+}
+
+.type-inbound { background: #d4edda; color: #155724; }
+.type-outbound { background: #cce5ff; color: #004085; }
+.type-galvanizing { background: #fff3cd; color: #856404; }
+.type-transfer { background: #e2e3e5; color: #383d41; }
+
+.status-badge {
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.8em;
+}
+
+.status-pending { background: var(--warning); color: #000; }
+.status-shipped { background: var(--info); color: white; }
+.status-received { background: var(--success); color: white; }
+</style>
+{% endblock %}

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+
+{% block title %}{% if carrier %}Edit Carrier{% else %}New Carrier{% endif %} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{% if carrier %}Edit Carrier{% else %}New Carrier{% endif %}</h1>
+    <a href="{{ url_for('carrier_list') }}" class="btn btn-outline">← Back to Carriers</a>
+</div>
+
+<form method="POST" class="carrier-form">
+    <div class="form-section">
+        <h2>Carrier Information</h2>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="name">Company Name *</label>
+                <input type="text" id="name" name="name" required
+                       value="{{ carrier.name if carrier else '' }}"
+                       placeholder="e.g., XPO Logistics">
+            </div>
+            
+            <div class="form-group">
+                <label for="carrier_type">Carrier Type</label>
+                <select id="carrier_type" name="carrier_type">
+                    <option value="trucking" {% if carrier and carrier.carrier_type == 'trucking' %}selected{% endif %}>Trucking Company</option>
+                    <option value="freight" {% if carrier and carrier.carrier_type == 'freight' %}selected{% endif %}>Freight Carrier</option>
+                    <option value="company_owned" {% if carrier and carrier.carrier_type == 'company_owned' %}selected{% endif %}>Company-Owned Fleet</option>
+                    <option value="vendor_delivery" {% if carrier and carrier.carrier_type == 'vendor_delivery' %}selected{% endif %}>Vendor Delivery</option>
+                    <option value="other" {% if carrier and carrier.carrier_type == 'other' %}selected{% endif %}>Other</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="phone">Phone</label>
+                <input type="tel" id="phone" name="phone"
+                       value="{{ carrier.phone if carrier else '' }}"
+                       placeholder="(555) 123-4567">
+            </div>
+            
+            <div class="form-group">
+                <label for="email">Email</label>
+                <input type="email" id="email" name="email"
+                       value="{{ carrier.email if carrier else '' }}"
+                       placeholder="dispatch@carrier.com">
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label for="address">Address</label>
+            <textarea id="address" name="address" rows="2" placeholder="Street address, City, State, ZIP">{{ carrier.address if carrier else '' }}</textarea>
+        </div>
+        
+        <div class="form-group">
+            <label for="notes">Notes</label>
+            <textarea id="notes" name="notes" rows="3" placeholder="Internal notes about this carrier...">{{ carrier.notes if carrier else '' }}</textarea>
+        </div>
+    </div>
+    
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-lg">
+            {% if carrier %}Update Carrier{% else %}Add Carrier{% endif %}
+        </button>
+        <a href="{{ url_for('carrier_list') }}" class="btn btn-outline btn-lg">Cancel</a>
+    </div>
+</form>
+
+{% if carrier %}
+<div class="form-section" style="margin-top: 25px;">
+    <h2>Contacts at {{ carrier.name }}</h2>
+    <a href="{{ url_for('carrier_contact_new', carrier_id=carrier.id) }}" class="btn btn-outline" style="margin-bottom:15px;">+ Add Contact</a>
+    
+    {% if contacts %}
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Title</th>
+                <th>Phone</th>
+                <th>Email</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for contact in contacts %}
+            <tr>
+                <td>{{ contact.name }}</td>
+                <td>{{ contact.title or '—' }}</td>
+                <td>{{ contact.phone or '—' }}</td>
+                <td>{{ contact.email or '—' }}</td>
+                <td>
+                    <a href="{{ url_for('carrier_contact_edit', contact_id=contact.id) }}" class="btn btn-sm btn-outline">Edit</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-message">No contacts added for this carrier.</p>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

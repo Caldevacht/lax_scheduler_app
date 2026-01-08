@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}All Jobs - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>All Jobs</h1>
+    <div class="page-header-actions">
+        <form method="GET" class="filter-form">
+            <select name="location" onchange="this.form.submit()">
+                <option value="All" {% if location_filter == 'All' %}selected{% endif %}>All Locations</option>
+                <option value="SG" {% if location_filter == 'SG' %}selected{% endif %}>Spring Grove</option>
+                <option value="WW" {% if location_filter == 'WW' %}selected{% endif %}>Westby</option>
+            </select>
+            <label class="checkbox-inline">
+                <input type="checkbox" name="show_held" value="1" 
+                       {% if show_held %}checked{% endif %} onchange="this.form.submit()">
+                Show Held Jobs
+            </label>
+        </form>
+        {% if current_user.role in ['admin', 'foreman'] %}
+        <a href="{{ url_for('job_new') }}" class="btn btn-primary">+ New Job</a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="job-list">
+    {% for job in active_jobs %}
+    <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-list-item {% if job.priority %}job-rush{% endif %}">
+        <div class="job-list-main">
+            <span class="job-number">
+                Job #{{ job.number }}{{ job.addendum }}
+                {% if job.priority %}<span class="rush-badge">RUSH</span>{% endif %}
+            </span>
+            <span class="job-desc">{{ job.description or 'No description' }}</span>
+        </div>
+        <div class="job-list-meta">
+            <span class="meta-location">📍 {{ job.location }}</span>
+            <span class="meta-ship">🚚 {{ job.current_ship_date or 'No date' }}</span>
+            {% if job.customer_name %}
+            <span class="meta-customer">👤 {{ job.customer_name }}</span>
+            {% endif %}
+        </div>
+    </a>
+    {% else %}
+    <div class="empty-state">
+        <p>No active jobs found.</p>
+    </div>
+    {% endfor %}
+</div>
+
+{% if held_jobs %}
+<div class="held-jobs-section">
+    <h2>Jobs On Hold ({{ held_jobs|length }})</h2>
+    <div class="job-list held-list">
+        {% for job in held_jobs %}
+        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-list-item job-held">
+            <div class="job-list-main">
+                <span class="job-number">
+                    Job #{{ job.number }}{{ job.addendum }}
+                    <span class="hold-badge">⏸ HOLD</span>
+                </span>
+                <span class="job-desc">{{ job.description or 'No description' }}</span>
+                <span class="hold-reason">{{ job.hold_reason }}{% if job.hold_reason_custom %}: {{ job.hold_reason_custom }}{% endif %}</span>
+            </div>
+            <div class="job-list-meta">
+                <span>📍 {{ job.location }}</span>
+                <span>🚚 {{ job.current_ship_date or 'No date' }}</span>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

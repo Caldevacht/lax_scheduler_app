@@ -1,0 +1,676 @@
+{% extends "base.html" %}
+
+{% block title %}Shipping/Yard - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Shipping / Yard Dashboard</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('shipping_calendar') }}" class="btn btn-primary">📅 Calendar</a>
+        <a href="{{ url_for('truck_schedule') }}" class="btn btn-primary">+ Schedule Truck</a>
+        <a href="{{ url_for('truck_list') }}" class="btn btn-outline">🚚 All Trucks</a>
+        <a href="{{ url_for('bol_new') }}" class="btn btn-outline">+ New BoL</a>
+        <a href="{{ url_for('carrier_list') }}" class="btn btn-outline">Carriers</a>
+    </div>
+</div>
+
+<!-- Stats Grid - Original + Truck Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-number">{{ pending_inbound }}</div>
+        <div class="stat-label">Pending Inbound BoLs</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">{{ pending_outbound }}</div>
+        <div class="stat-label">Pending Outbound BoLs</div>
+    </div>
+    <div class="stat-card stat-warning">
+        <div class="stat-number">{{ at_galvanizer }}</div>
+        <div class="stat-label">At Galvanizer</div>
+    </div>
+    <div class="stat-card stat-info">
+        <div class="stat-number">{{ truck_count_scheduled|default(0) }}</div>
+        <div class="stat-label">Trucks Scheduled</div>
+    </div>
+    <div class="stat-card stat-success">
+        <div class="stat-number">{{ truck_count_at_dock|default(0) }}</div>
+        <div class="stat-label">At Dock Now</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">{{ expected_today }}</div>
+        <div class="stat-label">Expected Today</div>
+    </div>
+</div>
+
+<div class="shipping-sections">
+    
+    <!-- TODAY'S TRUCKS SECTION - NEW -->
+    <div class="shipping-section trucks-today-section">
+        <h2>🚚 Today's Trucks <span class="date-label">{{ today }}</span></h2>
+        
+        <div class="trucks-grid">
+            <!-- Inbound Column -->
+            <div class="truck-column">
+                <h3 class="column-header inbound-header">
+                    <span>⬇️ Inbound</span>
+                    <span class="count-badge">{{ trucks_today_inbound|length }}</span>
+                </h3>
+                {% if trucks_today_inbound %}
+                    {% for truck in trucks_today_inbound %}
+                    <div class="truck-card truck-{{ truck.status }}">
+                        <div class="truck-card-header">
+                            <span class="truck-type">{{ truck.truck_type|replace('_', ' ')|title }}</span>
+                            <span class="truck-time">{{ truck.time_window|replace('_', ' ')|title if truck.time_window else 'TBD' }}</span>
+                        </div>
+                        <div class="truck-card-body">
+                            <div class="carrier-name">{{ truck.carrier_name or truck.carrier_type|replace('_', ' ')|title or 'Unknown' }}</div>
+                            {% if truck.job_count > 0 %}
+                            <div class="job-count">{{ truck.job_count }} job(s)</div>
+                            {% endif %}
+                        </div>
+                        <div class="truck-card-footer">
+                            <span class="status-pill status-{{ truck.status }}">{{ truck.status|replace('_', ' ')|title }}</span>
+                            <a href="{{ url_for('truck_detail', truck_id=truck.id) }}" class="btn btn-sm btn-outline">View</a>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="empty-column">No inbound trucks today</p>
+                {% endif %}
+            </div>
+            
+            <!-- At Dock Column -->
+            <div class="truck-column">
+                <h3 class="column-header dock-header">
+                    <span>🏭 At Dock</span>
+                    <span class="count-badge">{{ trucks_at_dock|length }}</span>
+                </h3>
+                {% if trucks_at_dock %}
+                    {% for truck in trucks_at_dock %}
+                    <div class="truck-card truck-active">
+                        <div class="truck-card-header">
+                            <span class="truck-type">{{ truck.truck_type|replace('_', ' ')|title }}</span>
+                            <span class="truck-direction">{{ truck.direction|title }}</span>
+                        </div>
+                        <div class="truck-card-body">
+                            <div class="carrier-name">{{ truck.carrier_name or truck.carrier_type|replace('_', ' ')|title or 'Unknown' }}</div>
+                            {% if truck.job_count > 0 %}
+                            <div class="job-count">{{ truck.job_count }} job(s)</div>
+                            {% endif %}
+                        </div>
+                        <div class="truck-card-footer">
+                            <span class="status-pill status-loading">Loading/Unloading</span>
+                            <a href="{{ url_for('truck_detail', truck_id=truck.id) }}" class="btn btn-sm btn-primary">Manage</a>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="empty-column">No trucks at dock</p>
+                {% endif %}
+            </div>
+            
+            <!-- Outbound Column -->
+            <div class="truck-column">
+                <h3 class="column-header outbound-header">
+                    <span>⬆️ Outbound</span>
+                    <span class="count-badge">{{ trucks_today_outbound|length }}</span>
+                </h3>
+                {% if trucks_today_outbound %}
+                    {% for truck in trucks_today_outbound %}
+                    <div class="truck-card truck-{{ truck.status }}">
+                        <div class="truck-card-header">
+                            <span class="truck-type">{{ truck.truck_type|replace('_', ' ')|title }}</span>
+                            <span class="truck-time">{{ truck.time_window|replace('_', ' ')|title if truck.time_window else 'TBD' }}</span>
+                        </div>
+                        <div class="truck-card-body">
+                            <div class="carrier-name">{{ truck.carrier_name or truck.carrier_type|replace('_', ' ')|title or 'Unknown' }}</div>
+                            {% if truck.job_count > 0 %}
+                            <div class="job-count">{{ truck.job_count }} job(s)</div>
+                            {% endif %}
+                        </div>
+                        <div class="truck-card-footer">
+                            <span class="status-pill status-{{ truck.status }}">{{ truck.status|replace('_', ' ')|title }}</span>
+                            <a href="{{ url_for('truck_detail', truck_id=truck.id) }}" class="btn btn-sm btn-outline">View</a>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="empty-column">No outbound trucks today</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- UPCOMING TRUCKS SECTION - NEW -->
+    <div class="shipping-section">
+        <h2>📅 This Week <a href="{{ url_for('shipping_calendar') }}" class="section-link">View Calendar →</a></h2>
+        {% if upcoming_trucks %}
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Time</th>
+                    <th>Type</th>
+                    <th>Direction</th>
+                    <th>Carrier</th>
+                    <th>Jobs</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for truck in upcoming_trucks %}
+                <tr>
+                    <td><strong>{{ truck.scheduled_date }}</strong></td>
+                    <td>{{ truck.time_window|replace('_', ' ')|title if truck.time_window else '—' }}</td>
+                    <td>{{ truck.truck_type|replace('_', ' ')|title }}</td>
+                    <td>
+                        <span class="direction-badge direction-{{ truck.direction }}">
+                            {% if truck.direction == 'inbound' %}⬇️{% else %}⬆️{% endif %}
+                            {{ truck.direction|title }}
+                        </span>
+                    </td>
+                    <td>{{ truck.carrier_name or '—' }}</td>
+                    <td>{{ truck.job_count }} job(s)</td>
+                    <td><span class="status-pill status-{{ truck.status }}">{{ truck.status|replace('_', ' ')|title }}</span></td>
+                    <td>
+                        <a href="{{ url_for('truck_detail', truck_id=truck.id) }}" class="btn btn-sm btn-outline">View</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="empty-message">No trucks scheduled for the next 7 days.</p>
+        {% endif %}
+        <p style="text-align:center; margin-top:15px;">
+            <a href="{{ url_for('truck_list') }}">View All Scheduled Trucks →</a>
+        </p>
+    </div>
+    
+    <!-- Galvanizing Section -->
+    <div class="shipping-section">
+        <h2>🔥 Galvanizing Status</h2>
+        <div class="galv-tabs">
+            <button class="galv-tab active" onclick="showGalvTab('ready')">Ready to Ship ({{ galv_ready|length }})</button>
+            <button class="galv-tab" onclick="showGalvTab('at-galv')">At Galvanizer ({{ galv_at|length }})</button>
+            <button class="galv-tab" onclick="showGalvTab('returning')">Returning ({{ galv_returning|length }})</button>
+        </div>
+        
+        <div id="galv-ready" class="galv-content active">
+            {% if galv_ready %}
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Job</th>
+                        <th>Description</th>
+                        <th>Vendor</th>
+                        <th>Scheduled Truck</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in galv_ready %}
+                    <tr>
+                        <td><a href="{{ url_for('job_detail', job_id=item.job_id) }}"><strong>#{{ item.job_number }}{{ item.job_addendum }}</strong></a></td>
+                        <td>{{ item.job_description or '—' }}</td>
+                        <td>{{ item.vendor_name or 'Not assigned' }}</td>
+                        <td>
+                            {% if item.truck_id %}
+                            <a href="{{ url_for('truck_detail', truck_id=item.truck_id) }}" class="truck-link">
+                                🚚 {{ item.truck_date }}
+                                <span class="status-pill status-{{ item.truck_status }}">{{ item.truck_status|replace('_', ' ')|title }}</span>
+                            </a>
+                            {% if item.truck_carrier %}<br><small>{{ item.truck_carrier }}</small>{% endif %}
+                            {% else %}
+                            <span class="no-truck">— No truck scheduled</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.truck_id %}
+                            <a href="{{ url_for('galv_ship', job_id=item.job_id) }}" class="btn btn-sm btn-primary">Ship to Galv</a>
+                            {% else %}
+                            <a href="{{ url_for('truck_schedule') }}?job_id={{ item.job_id }}&type=galvanizing" class="btn btn-sm btn-outline">Schedule Truck</a>
+                            <a href="{{ url_for('galv_ship', job_id=item.job_id) }}" class="btn btn-sm btn-primary">Ship to Galv</a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="empty-message">No jobs ready for galvanizing.</p>
+            {% endif %}
+        </div>
+        
+        <div id="galv-at-galv" class="galv-content">
+            {% if galv_at %}
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Job</th>
+                        <th>Vendor</th>
+                        <th>Shipped</th>
+                        <th>Expected Return</th>
+                        <th>Return Truck</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in galv_at %}
+                    <tr class="{% if item.is_overdue %}overdue-row{% endif %}">
+                        <td><a href="{{ url_for('job_detail', job_id=item.job_id) }}"><strong>#{{ item.job_number }}{{ item.job_addendum }}</strong></a></td>
+                        <td>{{ item.vendor_name }}</td>
+                        <td>{{ item.shipped_date }}</td>
+                        <td>
+                            {{ item.expected_return or '—' }}
+                            {% if item.is_overdue %}<span class="overdue-badge">OVERDUE</span>{% endif %}
+                        </td>
+                        <td>
+                            {% if item.return_truck_id %}
+                            <a href="{{ url_for('truck_detail', truck_id=item.return_truck_id) }}" class="truck-link">
+                                🚚 {{ item.return_truck_date }}
+                                <span class="status-pill status-{{ item.return_truck_status }}">{{ item.return_truck_status|replace('_', ' ')|title }}</span>
+                            </a>
+                            {% if item.return_truck_carrier %}<br><small>{{ item.return_truck_carrier }}</small>{% endif %}
+                            {% else %}
+                            <span class="no-truck">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ url_for('galv_receive', galv_id=item.id) }}" class="btn btn-sm btn-success">Mark Received</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="empty-message">No jobs at galvanizer.</p>
+            {% endif %}
+        </div>
+        
+        <div id="galv-returning" class="galv-content">
+            {% if galv_returning %}
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Job</th>
+                        <th>Vendor</th>
+                        <th>Expected</th>
+                        <th>Carrier</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in galv_returning %}
+                    <tr>
+                        <td><a href="{{ url_for('job_detail', job_id=item.job_id) }}"><strong>#{{ item.job_number }}{{ item.job_addendum }}</strong></a></td>
+                        <td>{{ item.vendor_name }}</td>
+                        <td>{{ item.expected_return }}</td>
+                        <td>{{ item.carrier_name or '—' }}</td>
+                        <td>
+                            <a href="{{ url_for('galv_receive', galv_id=item.id) }}" class="btn btn-sm btn-success">Confirm Received</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="empty-message">No jobs in transit from galvanizer.</p>
+            {% endif %}
+        </div>
+    </div>
+    
+    <!-- Recent BoLs -->
+    <div class="shipping-section">
+        <h2>📋 Recent Bills of Lading</h2>
+        <div class="bol-filters">
+            <a href="{{ url_for('bol_list', type='all') }}" class="filter-btn {% if bol_filter == 'all' %}active{% endif %}">All</a>
+            <a href="{{ url_for('bol_list', type='inbound') }}" class="filter-btn {% if bol_filter == 'inbound' %}active{% endif %}">Inbound</a>
+            <a href="{{ url_for('bol_list', type='outbound') }}" class="filter-btn {% if bol_filter == 'outbound' %}active{% endif %}">Outbound</a>
+        </div>
+        
+        {% if recent_bols %}
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>BoL #</th>
+                    <th>Type</th>
+                    <th>Date</th>
+                    <th>Carrier</th>
+                    <th>Jobs</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for bol in recent_bols %}
+                <tr>
+                    <td><strong>{{ bol.bol_number }}</strong></td>
+                    <td><span class="type-badge type-{{ bol.shipment_type }}">{{ bol.shipment_type }}</span></td>
+                    <td>{{ bol.ship_date or bol.order_date }}</td>
+                    <td>{{ bol.carrier_name or '—' }}</td>
+                    <td>{{ bol.job_count }} job(s)</td>
+                    <td><span class="status-badge status-{{ bol.status }}">{{ bol.status }}</span></td>
+                    <td>
+                        <a href="{{ url_for('bol_detail', bol_id=bol.id) }}" class="btn btn-sm btn-outline">View</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p style="text-align:center; margin-top:15px;">
+            <a href="{{ url_for('bol_list') }}">View All BoLs →</a>
+        </p>
+        {% else %}
+        <p class="empty-message">No bills of lading yet.</p>
+        {% endif %}
+    </div>
+    
+    <!-- Heat Numbers Needing Attention -->
+    <div class="shipping-section">
+        <h2>🔢 Heat Numbers <a href="{{ url_for('heat_number_list') }}" class="section-link">Manage →</a></h2>
+        {% if heat_issues %}
+        <div class="alert alert-warning">
+            <strong>{{ heat_issues|length }} heat number(s) missing mill certs</strong>
+            <ul style="margin-top:10px; margin-bottom:0;">
+                {% for issue in heat_issues[:5] %}
+                <li>{{ issue.heat_number }} {% if issue.job_number %}(Job #{{ issue.job_number }}){% endif %}</li>
+                {% endfor %}
+            </ul>
+            {% if heat_issues|length > 5 %}
+            <p style="margin-top:10px; margin-bottom:0;"><a href="{{ url_for('heat_number_list', filter='missing_cert') }}">View all {{ heat_issues|length }} →</a></p>
+            {% endif %}
+        </div>
+        {% else %}
+        <p class="empty-message">All heat numbers have mill certs. ✓</p>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+.shipping-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 25px;
+}
+
+.shipping-section {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 25px;
+    box-shadow: var(--shadow);
+}
+
+.shipping-section h2 {
+    color: var(--primary);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.section-link {
+    font-size: 0.85em;
+    font-weight: normal;
+}
+
+.date-label {
+    font-size: 0.7em;
+    background: var(--gray-200);
+    padding: 4px 12px;
+    border-radius: 15px;
+    margin-left: 10px;
+    font-weight: normal;
+}
+
+/* Today's Trucks Grid */
+.trucks-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+}
+
+@media (max-width: 900px) {
+    .trucks-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.truck-column {
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+    padding: 15px;
+    min-height: 150px;
+}
+
+.column-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 10px;
+    margin-bottom: 15px;
+    border-bottom: 2px solid;
+    font-size: 1em;
+}
+
+.inbound-header { border-color: #28a745; color: #28a745; }
+.dock-header { border-color: #ffc107; color: #856404; }
+.outbound-header { border-color: #007bff; color: #007bff; }
+
+.count-badge {
+    background: var(--gray-200);
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 0.9em;
+}
+
+.empty-column {
+    text-align: center;
+    color: var(--gray-500);
+    padding: 20px;
+    font-style: italic;
+}
+
+/* Truck Cards */
+.truck-card {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 12px;
+    margin-bottom: 10px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    border-left: 4px solid var(--gray-300);
+}
+
+.truck-card.truck-active,
+.truck-card.truck-loading_unloading {
+    border-left-color: #ffc107;
+    background: #fffbeb;
+}
+
+.truck-card.truck-scheduled {
+    border-left-color: #6c757d;
+}
+
+.truck-card.truck-expected_arrival {
+    border-left-color: #17a2b8;
+}
+
+.truck-card-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85em;
+    color: var(--gray-600);
+    margin-bottom: 8px;
+}
+
+.truck-card-body {
+    margin-bottom: 10px;
+}
+
+.carrier-name {
+    font-weight: 600;
+    color: var(--gray-800);
+}
+
+.job-count {
+    font-size: 0.85em;
+    color: var(--gray-600);
+    margin-top: 4px;
+}
+
+.truck-card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* Status Pills */
+.status-pill {
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.75em;
+    font-weight: 500;
+}
+
+.status-scheduled { background: #e9ecef; color: #495057; }
+.status-expected_arrival { background: #d1ecf1; color: #0c5460; }
+.status-loading_unloading, .status-loading { background: #fff3cd; color: #856404; }
+.status-complete { background: #d4edda; color: #155724; }
+.status-cancelled { background: #f8d7da; color: #721c24; }
+
+/* Direction Badges */
+.direction-badge {
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.85em;
+}
+
+.direction-inbound { background: #d4edda; color: #155724; }
+.direction-outbound { background: #cce5ff; color: #004085; }
+
+/* Existing Styles */
+.galv-tabs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    border-bottom: 2px solid var(--gray-200);
+    padding-bottom: 10px;
+}
+
+.galv-tab {
+    padding: 10px 20px;
+    border: none;
+    background: var(--gray-100);
+    border-radius: var(--border-radius);
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.galv-tab.active {
+    background: var(--primary);
+    color: white;
+}
+
+.galv-content {
+    display: none;
+}
+
+.galv-content.active {
+    display: block;
+}
+
+.empty-message {
+    text-align: center;
+    color: var(--gray-500);
+    padding: 30px;
+}
+
+.overdue-row {
+    background: rgba(220, 53, 69, 0.1);
+}
+
+.overdue-badge {
+    background: var(--danger);
+    color: white;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.75em;
+    margin-left: 5px;
+}
+
+.type-badge {
+    padding: 4px 10px;
+    border-radius: 15px;
+    font-size: 0.85em;
+    font-weight: 500;
+}
+
+.type-inbound { background: #d4edda; color: #155724; }
+.type-outbound { background: #cce5ff; color: #004085; }
+.type-galvanizing { background: #fff3cd; color: #856404; }
+.type-transfer { background: #e2e3e5; color: #383d41; }
+
+.status-badge {
+    padding: 4px 10px;
+    border-radius: 15px;
+    font-size: 0.85em;
+}
+
+.status-pending { background: var(--warning); color: #000; }
+.status-shipped { background: var(--info); color: white; }
+.status-received { background: var(--success); color: white; }
+
+.bol-filters {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.filter-btn {
+    padding: 8px 16px;
+    background: var(--gray-100);
+    border-radius: 20px;
+    text-decoration: none;
+    color: var(--gray-700);
+}
+
+.filter-btn.active {
+    background: var(--primary);
+    color: white;
+}
+
+.truck-link {
+    display: inline-block;
+    text-decoration: none;
+    color: var(--gray-800);
+}
+
+.truck-link:hover {
+    color: var(--primary);
+}
+
+.no-truck {
+    color: var(--gray-400);
+    font-style: italic;
+}
+
+.stat-info {
+    border-left-color: var(--info);
+}
+
+.stat-success {
+    border-left-color: var(--success);
+}
+</style>
+
+<script>
+function showGalvTab(tab) {
+    document.querySelectorAll('.galv-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.galv-content').forEach(c => c.classList.remove('active'));
+    
+    event.target.classList.add('active');
+    document.getElementById('galv-' + tab).classList.add('active');
+}
+</script>
+{% endblock %}

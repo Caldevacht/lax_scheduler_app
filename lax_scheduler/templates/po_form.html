@@ -1,0 +1,340 @@
+{% extends "base.html" %}
+
+{% block title %}{% if po %}Edit PO {{ po.po_number }}{% else %}New Purchase Order{% endif %} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{% if po %}Edit PO {{ po.po_number }}{% else %}New Purchase Order{% endif %}</h1>
+    <a href="{{ url_for('purchasing_dashboard') }}" class="btn btn-outline">← Back to Purchasing</a>
+</div>
+
+<form method="POST" class="po-form" id="poForm">
+    <div class="form-section">
+        <h2>PO Information</h2>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="po_number">PO Number *</label>
+                <input type="text" id="po_number" name="po_number" required
+                       value="{{ po.po_number if po else next_po_number }}"
+                       placeholder="e.g., PO-2024-001">
+            </div>
+            
+            <div class="form-group">
+                <label for="job_id">Job (optional)</label>
+                <select id="job_id" name="job_id">
+                    <option value="">No specific job</option>
+                    {% for job in jobs %}
+                    <option value="{{ job.id }}" {% if po and po.job_id == job.id %}selected{% elif preselect_job == job.id %}selected{% endif %}>
+                        #{{ job.number }}{{ job.addendum }} - {{ job.description[:30] if job.description else '' }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="vendor_id">Vendor</label>
+                <select id="vendor_id" name="vendor_id" onchange="updateVendorName()">
+                    <option value="">Select or enter vendor...</option>
+                    {% for vendor in vendors %}
+                    <option value="{{ vendor.id }}" data-name="{{ vendor.name }}" 
+                            {% if po and po.vendor_id == vendor.id %}selected{% endif %}>
+                        {{ vendor.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="vendor_name">Vendor Name (if not in list)</label>
+                <input type="text" id="vendor_name" name="vendor_name"
+                       value="{{ po.vendor_name if po else '' }}"
+                       placeholder="Enter vendor name manually">
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="order_date">Order Date</label>
+                <input type="date" id="order_date" name="order_date"
+                       value="{{ po.order_date if po else today }}">
+            </div>
+            
+            <div class="form-group">
+                <label for="expected_date">Expected Delivery Date</label>
+                <input type="date" id="expected_date" name="expected_date"
+                       value="{{ po.expected_date if po else '' }}">
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label for="notes">Notes</label>
+            <textarea id="notes" name="notes" rows="2" placeholder="Additional notes...">{{ po.notes if po else '' }}</textarea>
+        </div>
+    </div>
+    
+    <div class="form-section">
+        <h2>Line Items</h2>
+        
+        <div id="lineItemsContainer">
+            {% if po and line_items %}
+                {% for item in line_items %}
+                <div class="line-item" data-item-id="{{ item.id }}">
+                    <div class="line-item-header">
+                        <span class="line-number">Item {{ loop.index }}</span>
+                        <button type="button" class="btn btn-sm btn-danger" onclick="removeLineItem(this)">Remove</button>
+                    </div>
+                    <div class="line-item-fields">
+                        <input type="hidden" name="item_id[]" value="{{ item.id }}">
+                        <div class="form-group">
+                            <label>Category</label>
+                            <select name="item_category[]">
+                                {% for code, name in po_item_categories %}
+                                <option value="{{ code }}" {% if item.category == code %}selected{% endif %}>{{ name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group flex-2">
+                            <label>Description *</label>
+                            <input type="text" name="item_description[]" value="{{ item.description }}" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Qty</label>
+                            <input type="number" name="item_qty[]" value="{{ item.quantity_ordered }}" step="0.01" min="0">
+                        </div>
+                        <div class="form-group">
+                            <label>Unit</label>
+                            <select name="item_unit[]">
+                                {% for code, name in po_units %}
+                                <option value="{{ code }}" {% if item.unit == code %}selected{% endif %}>{{ name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Unit Price</label>
+                            <input type="number" name="item_price[]" value="{{ item.unit_price }}" step="0.01" min="0">
+                        </div>
+                        <div class="form-group">
+                            <label>Heat #</label>
+                            <input type="text" name="item_heat[]" value="{{ item.heat_number or '' }}" placeholder="Optional">
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+            <div class="line-item" data-item-id="new">
+                <div class="line-item-header">
+                    <span class="line-number">Item 1</span>
+                    <button type="button" class="btn btn-sm btn-danger" onclick="removeLineItem(this)">Remove</button>
+                </div>
+                <div class="line-item-fields">
+                    <input type="hidden" name="item_id[]" value="">
+                    <div class="form-group">
+                        <label>Category</label>
+                        <select name="item_category[]">
+                            {% for code, name in po_item_categories %}
+                            <option value="{{ code }}">{{ name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group flex-2">
+                        <label>Description *</label>
+                        <input type="text" name="item_description[]" required placeholder="Item description">
+                    </div>
+                    <div class="form-group">
+                        <label>Qty</label>
+                        <input type="number" name="item_qty[]" value="1" step="0.01" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>Unit</label>
+                        <select name="item_unit[]">
+                            {% for code, name in po_units %}
+                            <option value="{{ code }}">{{ name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Unit Price</label>
+                        <input type="number" name="item_price[]" value="0" step="0.01" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>Heat #</label>
+                        <input type="text" name="item_heat[]" placeholder="Optional">
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        
+        <button type="button" class="btn btn-outline" onclick="addLineItem()">+ Add Line Item</button>
+    </div>
+    
+    <div class="form-actions">
+        <button type="submit" name="action" value="save" class="btn btn-primary btn-lg">
+            💾 Save as Draft
+        </button>
+        {% if not po or po.status == 'draft' %}
+        <button type="submit" name="action" value="submit" class="btn btn-success btn-lg">
+            📤 Save & Submit to Vendor
+        </button>
+        {% endif %}
+        <a href="{{ url_for('purchasing_dashboard') }}" class="btn btn-outline btn-lg">Cancel</a>
+    </div>
+</form>
+
+<!-- Template for new line item -->
+<template id="lineItemTemplate">
+    <div class="line-item" data-item-id="new">
+        <div class="line-item-header">
+            <span class="line-number">Item X</span>
+            <button type="button" class="btn btn-sm btn-danger" onclick="removeLineItem(this)">Remove</button>
+        </div>
+        <div class="line-item-fields">
+            <input type="hidden" name="item_id[]" value="">
+            <div class="form-group">
+                <label>Category</label>
+                <select name="item_category[]">
+                    {% for code, name in po_item_categories %}
+                    <option value="{{ code }}">{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group flex-2">
+                <label>Description *</label>
+                <input type="text" name="item_description[]" required placeholder="Item description">
+            </div>
+            <div class="form-group">
+                <label>Qty</label>
+                <input type="number" name="item_qty[]" value="1" step="0.01" min="0">
+            </div>
+            <div class="form-group">
+                <label>Unit</label>
+                <select name="item_unit[]">
+                    {% for code, name in po_units %}
+                    <option value="{{ code }}">{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Unit Price</label>
+                <input type="number" name="item_price[]" value="0" step="0.01" min="0">
+            </div>
+            <div class="form-group">
+                <label>Heat #</label>
+                <input type="text" name="item_heat[]" placeholder="Optional">
+            </div>
+        </div>
+    </div>
+</template>
+
+<style>
+.po-form {
+    max-width: 1000px;
+}
+
+.line-item {
+    background: var(--gray-50);
+    border: 1px solid var(--gray-200);
+    border-radius: var(--border-radius);
+    padding: 15px;
+    margin-bottom: 15px;
+}
+
+.line-item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--gray-200);
+}
+
+.line-number {
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.line-item-fields {
+    display: grid;
+    grid-template-columns: 120px 2fr 80px 100px 100px 120px;
+    gap: 10px;
+    align-items: end;
+}
+
+.line-item-fields .form-group {
+    margin-bottom: 0;
+}
+
+.line-item-fields .flex-2 {
+    grid-column: span 1;
+}
+
+.line-item-fields label {
+    font-size: 0.85em;
+    margin-bottom: 4px;
+    display: block;
+}
+
+.line-item-fields input, .line-item-fields select {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+}
+
+@media (max-width: 900px) {
+    .line-item-fields {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .line-item-fields {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+
+<script>
+let lineItemCount = document.querySelectorAll('.line-item').length;
+
+function addLineItem() {
+    lineItemCount++;
+    const template = document.getElementById('lineItemTemplate');
+    const clone = template.content.cloneNode(true);
+    clone.querySelector('.line-number').textContent = 'Item ' + lineItemCount;
+    document.getElementById('lineItemsContainer').appendChild(clone);
+    renumberItems();
+}
+
+function removeLineItem(btn) {
+    const items = document.querySelectorAll('.line-item');
+    if (items.length <= 1) {
+        alert('PO must have at least one line item.');
+        return;
+    }
+    btn.closest('.line-item').remove();
+    renumberItems();
+}
+
+function renumberItems() {
+    document.querySelectorAll('.line-item').forEach((item, index) => {
+        item.querySelector('.line-number').textContent = 'Item ' + (index + 1);
+    });
+}
+
+function updateVendorName() {
+    const select = document.getElementById('vendor_id');
+    const nameInput = document.getElementById('vendor_name');
+    const selected = select.options[select.selectedIndex];
+    if (selected && selected.dataset.name) {
+        nameInput.value = selected.dataset.name;
+    }
+}
+
+// Initialize vendor name if selected
+document.addEventListener('DOMContentLoaded', updateVendorName);
+</script>
+{% endblock %}

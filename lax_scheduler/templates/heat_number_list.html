@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}Heat Numbers - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Heat Number Tracking</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('heat_number_new') }}" class="btn btn-primary">+ Add Heat Number</a>
+        <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline">← Dashboard</a>
+    </div>
+</div>
+
+<div class="filter-bar">
+    <form method="GET" class="search-form">
+        <input type="text" name="q" value="{{ search_query }}" placeholder="Search heat #, job #, material...">
+        <button type="submit" class="btn btn-outline">Search</button>
+    </form>
+    
+    <div class="filter-group">
+        <label>Filter:</label>
+        <a href="{{ url_for('heat_number_list') }}" class="filter-btn {% if not filter %}active{% endif %}">All</a>
+        <a href="{{ url_for('heat_number_list', filter='missing_cert') }}" class="filter-btn {% if filter == 'missing_cert' %}active{% endif %}">Missing Cert</a>
+        <a href="{{ url_for('heat_number_list', filter='recent') }}" class="filter-btn {% if filter == 'recent' %}active{% endif %}">Recently Updated</a>
+    </div>
+</div>
+
+{% if heat_numbers %}
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Heat Number</th>
+            <th>Material</th>
+            <th>Job</th>
+            <th>BoL</th>
+            <th>Mill Cert</th>
+            <th>Last Updated</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for hn in heat_numbers %}
+        <tr class="{% if not hn.mill_cert_path %}missing-cert-row{% endif %}">
+            <td><strong>{{ hn.heat_number }}</strong></td>
+            <td>{{ hn.material_description or '—' }}</td>
+            <td>
+                {% if hn.job_id %}
+                <a href="{{ url_for('job_detail', job_id=hn.job_id) }}">#{{ hn.job_number }}{{ hn.job_addendum }}</a>
+                {% else %}
+                —
+                {% endif %}
+            </td>
+            <td>
+                {% if hn.bol_id %}
+                <a href="{{ url_for('bol_detail', bol_id=hn.bol_id) }}">{{ hn.bol_number }}</a>
+                {% else %}
+                —
+                {% endif %}
+            </td>
+            <td>
+                {% if hn.mill_cert_path %}
+                <a href="{{ url_for('static', filename='uploads/' + hn.mill_cert_path) }}" target="_blank" class="cert-link">📄 View</a>
+                {% else %}
+                <span class="missing-cert">⚠️ Missing</span>
+                {% endif %}
+            </td>
+            <td>{{ hn.updated_at or hn.created_at }}</td>
+            <td>
+                <a href="{{ url_for('heat_number_edit', heat_id=hn.id) }}" class="btn btn-sm btn-outline">Edit</a>
+                <a href="{{ url_for('heat_number_history', heat_id=hn.id) }}" class="btn btn-sm btn-outline">History</a>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="empty-state">
+    <p>No heat numbers recorded yet.</p>
+</div>
+{% endif %}
+
+<style>
+.filter-bar {
+    background: white;
+    padding: 20px;
+    border-radius: var(--border-radius);
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: center;
+}
+
+.search-form {
+    display: flex;
+    gap: 10px;
+}
+
+.search-form input {
+    padding: 8px 12px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    width: 250px;
+}
+
+.filter-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+}
+
+.filter-btn {
+    padding: 6px 14px;
+    background: var(--gray-100);
+    border-radius: 15px;
+    text-decoration: none;
+    color: var(--gray-700);
+}
+
+.filter-btn.active {
+    background: var(--primary);
+    color: white;
+}
+
+.missing-cert-row {
+    background: rgba(255, 193, 7, 0.1);
+}
+
+.missing-cert {
+    color: var(--warning);
+    font-weight: 500;
+}
+
+.cert-link {
+    color: var(--success);
+}
+</style>
+{% endblock %}

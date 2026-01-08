@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+
+{% block title %}Upload QC Photo - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📸 Upload QC Photo</h1>
+    <a href="{{ url_for('qc_photos') }}" class="btn btn-outline">← Back to Gallery</a>
+</div>
+
+<form method="POST" enctype="multipart/form-data" class="qc-upload-form">
+    <div class="form-section">
+        <h2>Photo Details</h2>
+        
+        <div class="form-group">
+            <label for="job_id">Job *</label>
+            <select id="job_id" name="job_id" required>
+                <option value="">Select job...</option>
+                {% for job in jobs %}
+                <option value="{{ job.id }}" {% if preselect_job == job.id %}selected{% endif %}>
+                    #{{ job.number }}{{ job.addendum }} - {{ job.description or 'No description' }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="form-group">
+            <label for="photo_stage">Photo Stage *</label>
+            <div class="stage-buttons">
+                {% for stage in photo_stages %}
+                <label class="stage-option">
+                    <input type="radio" name="photo_stage" value="{{ stage }}" 
+                           {% if loop.first %}checked{% endif %} required>
+                    <span class="stage-btn">
+                        {% if stage == 'Post-Paint' %}🎨{% elif stage == 'Before Departure' %}📦{% else %}🚚{% endif %}
+                        {{ stage }}
+                    </span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label for="file">Select Photo *</label>
+            <input type="file" id="file" name="file" accept="image/*" required>
+            <small class="form-help">Accepts JPG, PNG, GIF. Max 16MB.</small>
+        </div>
+        
+        <div class="form-group">
+            <label for="description">Description (optional)</label>
+            <input type="text" id="description" name="description" 
+                   placeholder="Brief description of what's shown">
+        </div>
+        
+        <!-- Camera capture for mobile -->
+        <div class="camera-section">
+            <p class="form-help">On mobile? Use your camera:</p>
+            <label class="btn btn-outline camera-btn">
+                📷 Take Photo
+                <input type="file" name="camera_file" accept="image/*" capture="environment" 
+                       style="display:none;" onchange="document.getElementById('file').files = this.files;">
+            </label>
+        </div>
+    </div>
+    
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-lg">📸 Upload Photo</button>
+        <a href="{{ url_for('qc_photos') }}" class="btn btn-outline btn-lg">Cancel</a>
+    </div>
+</form>
+
+<style>
+.qc-upload-form {
+    max-width: 600px;
+}
+
+.stage-buttons {
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+
+.stage-option {
+    cursor: pointer;
+}
+
+.stage-option input {
+    display: none;
+}
+
+.stage-btn {
+    display: inline-block;
+    padding: 15px 25px;
+    background: var(--gray-100);
+    border: 2px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    font-weight: 500;
+    transition: all 0.2s;
+}
+
+.stage-option input:checked + .stage-btn {
+    background: var(--primary);
+    color: white;
+    border-color: var(--primary);
+}
+
+.stage-btn:hover {
+    border-color: var(--primary);
+}
+
+.camera-section {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--gray-200);
+}
+
+.camera-btn {
+    font-size: 1.1em;
+}
+
+@media (max-width: 768px) {
+    .stage-buttons {
+        flex-direction: column;
+    }
+    
+    .stage-btn {
+        width: 100%;
+        text-align: center;
+    }
+}
+</style>
+{% endblock %}

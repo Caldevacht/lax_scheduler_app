@@ -1,0 +1,342 @@
+{% extends "base.html" %}
+
+{% block title %}Truck Schedule - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🚚 Truck Schedule</h1>
+    <div class="header-actions">
+        <a href="{{ url_for('truck_schedule') }}" class="btn btn-primary">+ Arrange Shipping</a>
+        <a href="{{ url_for('shipping_calendar') }}" class="btn btn-outline">📅 Calendar View</a>
+        <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline">← Shipping Dashboard</a>
+    </div>
+</div>
+
+<!-- Quick Stats -->
+<div class="stats-row">
+    <div class="stat-mini">
+        <span class="stat-number">{{ upcoming|length }}</span>
+        <span class="stat-label">Upcoming</span>
+    </div>
+    <div class="stat-mini">
+        <span class="stat-number">{{ trucks|selectattr('status', 'equalto', 'loading_unloading')|list|length }}</span>
+        <span class="stat-label">In Progress</span>
+    </div>
+    <div class="stat-mini">
+        <span class="stat-number">{{ trucks|selectattr('status', 'equalto', 'complete')|list|length }}</span>
+        <span class="stat-label">Completed</span>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="filter-bar">
+    <form method="GET" class="filter-form">
+        <div class="filter-group">
+            <label>Date:</label>
+            <input type="date" name="date" value="{{ date_filter }}" onchange="this.form.submit()">
+        </div>
+        
+        <div class="filter-group">
+            <label>Status:</label>
+            <select name="status" onchange="this.form.submit()">
+                <option value="">All Statuses</option>
+                <option value="scheduled" {% if status_filter == 'scheduled' %}selected{% endif %}>Scheduled</option>
+                <option value="expected_arrival" {% if status_filter == 'expected_arrival' %}selected{% endif %}>Expected</option>
+                <option value="loading_unloading" {% if status_filter == 'loading_unloading' %}selected{% endif %}>Loading/Unloading</option>
+                <option value="complete" {% if status_filter == 'complete' %}selected{% endif %}>Complete</option>
+                <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelled</option>
+            </select>
+        </div>
+        
+        <div class="filter-group">
+            <label>Type:</label>
+            <select name="type" onchange="this.form.submit()">
+                <option value="">All Types</option>
+                <option value="material_delivery" {% if type_filter == 'material_delivery' %}selected{% endif %}>Material Delivery</option>
+                <option value="inter_site" {% if type_filter == 'inter_site' %}selected{% endif %}>Inter-site Transfer</option>
+                <option value="galvanizing" {% if type_filter == 'galvanizing' %}selected{% endif %}>Galvanizing</option>
+                <option value="customer_delivery" {% if type_filter == 'customer_delivery' %}selected{% endif %}>Customer Delivery</option>
+            </select>
+        </div>
+        
+        <a href="{{ url_for('truck_list') }}" class="btn btn-sm btn-outline">Clear Filters</a>
+    </form>
+</div>
+
+<!-- Upcoming Trucks (Quick View) -->
+{% if upcoming and not date_filter and not status_filter and not type_filter %}
+<div class="section upcoming-section">
+    <h2>📅 Upcoming Trucks</h2>
+    <div class="upcoming-grid">
+        {% for truck in upcoming[:5] %}
+        <div class="upcoming-card">
+            <div class="upcoming-date">
+                <span class="day">{{ truck.scheduled_date[8:10] }}</span>
+                <span class="month">{{ truck.scheduled_date[5:7] }}</span>
+            </div>
+            <div class="upcoming-info">
+                <div class="upcoming-type">
+                    {% if truck.truck_type == 'material_delivery' %}📦{% endif %}
+                    {% if truck.truck_type == 'inter_site' %}🔄{% endif %}
+                    {% if truck.truck_type == 'galvanizing' %}🔥{% endif %}
+                    {% if truck.truck_type == 'customer_delivery' %}🏢{% endif %}
+                    {{ truck.truck_type|replace('_', ' ')|title }}
+                </div>
+                <div class="upcoming-carrier">{{ truck.carrier_name or 'No carrier' }}</div>
+                <div class="upcoming-jobs">{{ truck.job_count }} job(s)</div>
+            </div>
+            <a href="{{ url_for('truck_detail', truck_id=truck.id) }}" class="btn btn-sm btn-outline">View</a>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Main Truck List -->
+<div class="section">
+    <h2>All Scheduled Trucks</h2>
+    
+    {% if trucks %}
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Time</th>
+                <th>Type</th>
+                <th>Carrier</th>
+                <th>Jobs</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for truck in trucks %}
+            <tr class="{% if truck.status == 'cancelled' %}row-cancelled{% endif %}">
+                <td>
+                    <strong>{{ truck.scheduled_date }}</strong>
+                    {% if truck.scheduled_date == today %}
+                    <span class="badge badge-info">Today</span>
+                    {% endif %}
+                </td>
+                <td>{{ truck.time_window|title if truck.time_window else '—' }}</td>
+                <td>
+                    {% if truck.truck_type == 'material_delivery' %}📦{% endif %}
+                    {% if truck.truck_type == 'inter_site' %}🔄{% endif %}
+                    {% if truck.truck_type == 'galvanizing' %}🔥{% endif %}
+                    {% if truck.truck_type == 'customer_delivery' %}🏢{% endif %}
+                    {{ truck.truck_type|replace('_', ' ')|title }}
+                </td>
+                <td>{{ truck.carrier_name or truck.carrier_type|replace('_', ' ')|title or '—' }}</td>
+                <td>
+                    {% if truck.job_count > 0 %}
+                    <span class="badge badge-primary">{{ truck.job_count }} jobs</span>
+                    {% else %}
+                    <span class="text-muted">No jobs</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="status-badge status-{{ truck.status }}">
+                        {{ truck.status|replace('_', ' ')|title }}
+                    </span>
+                </td>
+                <td>
+                    <a href="{{ url_for('truck_detail', truck_id=truck.id) }}" class="btn btn-sm btn-outline">View</a>
+                    {% if truck.status == 'scheduled' %}
+                    <a href="{{ url_for('truck_edit', truck_id=truck.id) }}" class="btn btn-sm btn-outline">Edit</a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <p>No trucks found matching your filters.</p>
+        <a href="{{ url_for('truck_schedule') }}" class="btn btn-primary">+ Arrange Shipping</a>
+    </div>
+    {% endif %}
+</div>
+
+<style>
+.stats-row {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+.stat-mini {
+    background: white;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    padding: 15px 25px;
+    text-align: center;
+}
+
+.stat-mini .stat-number {
+    display: block;
+    font-size: 1.8em;
+    font-weight: bold;
+    color: var(--maroon);
+}
+
+.stat-mini .stat-label {
+    font-size: 0.85em;
+    color: var(--gray-600);
+}
+
+.filter-bar {
+    background: var(--gray-50);
+    padding: 15px;
+    border-radius: var(--border-radius);
+    margin-bottom: 20px;
+}
+
+.filter-form {
+    display: flex;
+    gap: 20px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+
+.filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.filter-group label {
+    font-size: 0.85em;
+    color: var(--gray-600);
+}
+
+.filter-group input,
+.filter-group select {
+    padding: 8px 12px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+}
+
+.upcoming-section {
+    background: white;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.upcoming-section h2 {
+    margin-top: 0;
+    margin-bottom: 15px;
+}
+
+.upcoming-grid {
+    display: flex;
+    gap: 15px;
+    overflow-x: auto;
+    padding-bottom: 10px;
+}
+
+.upcoming-card {
+    flex: 0 0 200px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.upcoming-date {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px;
+    background: var(--maroon);
+    color: white;
+    border-radius: var(--border-radius);
+    width: fit-content;
+}
+
+.upcoming-date .day {
+    font-size: 1.5em;
+    font-weight: bold;
+}
+
+.upcoming-date .month {
+    font-size: 0.8em;
+}
+
+.upcoming-type {
+    font-weight: 600;
+}
+
+.upcoming-carrier {
+    color: var(--gray-600);
+    font-size: 0.9em;
+}
+
+.upcoming-jobs {
+    font-size: 0.85em;
+    color: var(--maroon);
+}
+
+.section {
+    background: white;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.section h2 {
+    margin-top: 0;
+}
+
+.status-badge {
+    padding: 4px 10px;
+    border-radius: 15px;
+    font-size: 0.8em;
+    font-weight: 500;
+}
+
+.status-scheduled { background: var(--info); color: white; }
+.status-expected_arrival { background: var(--warning); color: black; }
+.status-loading_unloading { background: var(--maroon); color: white; }
+.status-complete { background: var(--success); color: white; }
+.status-cancelled { background: var(--gray-400); color: white; }
+
+.row-cancelled {
+    opacity: 0.6;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 40px;
+    color: var(--gray-500);
+}
+
+@media (max-width: 768px) {
+    .stats-row {
+        flex-wrap: wrap;
+    }
+    
+    .stat-mini {
+        flex: 1 1 100px;
+    }
+    
+    .filter-form {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    
+    .upcoming-grid {
+        flex-direction: column;
+    }
+    
+    .upcoming-card {
+        flex: none;
+        width: 100%;
+    }
+}
+</style>
+{% endblock %}

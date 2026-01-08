@@ -1,0 +1,333 @@
+{% extends "base.html" %}
+
+{% block title %}Truck Schedule - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🚚 Truck Schedule</h1>
+    <div class="header-actions">
+        <a href="{{ url_for('truck_new') }}" class="btn btn-primary">+ Schedule New Truck</a>
+        <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline">← Shipping Dashboard</a>
+    </div>
+</div>
+
+<!-- Date Navigation -->
+<div class="schedule-nav">
+    <a href="{{ url_for('truck_schedule', date=prev_date) }}" class="btn btn-sm btn-outline">← Previous Day</a>
+    <div class="current-date">
+        <h2>{{ display_date }}</h2>
+        {% if is_today %}
+        <span class="badge badge-info">Today</span>
+        {% endif %}
+    </div>
+    <a href="{{ url_for('truck_schedule', date=next_date) }}" class="btn btn-sm btn-outline">Next Day →</a>
+</div>
+
+<!-- Quick Date Jump -->
+<div class="date-jump">
+    <form method="GET" class="inline-form">
+        <input type="date" name="date" value="{{ current_date }}" onchange="this.form.submit()">
+        <a href="{{ url_for('truck_schedule') }}" class="btn btn-sm btn-outline">Today</a>
+    </form>
+</div>
+
+<!-- Location Filter -->
+<div class="filter-bar">
+    <div class="filter-group">
+        <label>Filter by Location:</label>
+        <a href="{{ url_for('truck_schedule', date=current_date, location='All') }}" 
+           class="btn btn-sm {% if location_filter == 'All' %}btn-primary{% else %}btn-outline{% endif %}">All</a>
+        <a href="{{ url_for('truck_schedule', date=current_date, location='SG') }}" 
+           class="btn btn-sm {% if location_filter == 'SG' %}btn-primary{% else %}btn-outline{% endif %}">Spring Grove</a>
+        <a href="{{ url_for('truck_schedule', date=current_date, location='WW') }}" 
+           class="btn btn-sm {% if location_filter == 'WW' %}btn-primary{% else %}btn-outline{% endif %}">Westby</a>
+    </div>
+</div>
+
+<!-- Trucks by Time Window -->
+{% for window, window_name in [('morning', 'Morning (6am-12pm)'), ('afternoon', 'Afternoon (12pm-5pm)'), ('evening', 'Evening (5pm-9pm)'), ('overnight', 'Overnight')] %}
+<div class="schedule-section">
+    <h3 class="section-title">{{ window_name }}</h3>
+    
+    {% set window_trucks = trucks_by_window.get(window, []) %}
+    {% if window_trucks %}
+    <div class="truck-grid">
+        {% for truck in window_trucks %}
+        <div class="truck-card {% if truck.status == 'cancelled' %}cancelled{% endif %} priority-{{ truck.priority or 'normal' }}">
+            <div class="truck-header">
+                <div class="truck-type">
+                    {% if truck.truck_type == 'material_delivery' %}📦{% endif %}
+                    {% if truck.truck_type == 'inter_site' %}🔄{% endif %}
+                    {% if truck.truck_type == 'galvanizing' %}🔥{% endif %}
+                    {% if truck.truck_type == 'customer_delivery' %}🏢{% endif %}
+                    {{ truck.truck_type|replace('_', ' ')|title }}
+                </div>
+                <div class="truck-status status-{{ truck.status }}">
+                    {{ truck.status|replace('_', ' ')|title }}
+                </div>
+            </div>
+            
+            <div class="truck-body">
+                <div class="truck-carrier">
+                    <strong>{{ truck.carrier_name or 'No carrier assigned' }}</strong>
+                    {% if truck.driver_name %}
+                    <span class="driver">Driver: {{ truck.driver_name }}</span>
+                    {% endif %}
+                </div>
+                
+                {% if truck.stop_summary %}
+                <div class="truck-route">
+                    <span class="route-label">Route:</span>
+                    {{ truck.stop_summary }}
+                </div>
+                {% endif %}
+                
+                <div class="truck-jobs">
+                    {% if truck.job_count %}
+                    <span class="job-count">{{ truck.job_count }} job(s)</span>
+                    {% else %}
+                    <span class="no-jobs">No jobs assigned</span>
+                    {% endif %}
+                </div>
+                
+                {% if truck.notes %}
+                <div class="truck-notes">
+                    <small>{{ truck.notes|truncate(100) }}</small>
+                </div>
+                {% endif %}
+            </div>
+            
+            <div class="truck-actions">
+                <a href="{{ url_for('truck_detail', truck_id=truck.id) }}" class="btn btn-sm btn-outline">View Details</a>
+                {% if truck.status == 'scheduled' %}
+                <form method="POST" action="{{ url_for('truck_update_status', truck_id=truck.id) }}" style="display:inline;">
+                    <input type="hidden" name="status" value="loading_unloading">
+                    <button type="submit" class="btn btn-sm btn-success">Start Loading</button>
+                </form>
+                {% elif truck.status == 'loading_unloading' %}
+                <form method="POST" action="{{ url_for('truck_update_status', truck_id=truck.id) }}" style="display:inline;">
+                    <input type="hidden" name="status" value="complete">
+                    <button type="submit" class="btn btn-sm btn-success">Complete</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-window">
+        <p>No trucks scheduled for {{ window_name|lower }}</p>
+    </div>
+    {% endif %}
+</div>
+{% endfor %}
+
+<!-- No trucks at all -->
+{% if not has_any_trucks %}
+<div class="empty-state">
+    <p>No trucks scheduled for {{ display_date }}</p>
+    <a href="{{ url_for('truck_new', date=current_date) }}" class="btn btn-primary">Schedule a Truck</a>
+</div>
+{% endif %}
+
+<style>
+.schedule-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--gray-100);
+    padding: 15px 20px;
+    border-radius: var(--border-radius);
+    margin-bottom: 20px;
+}
+
+.current-date {
+    text-align: center;
+}
+
+.current-date h2 {
+    margin: 0;
+    font-size: 1.3em;
+}
+
+.date-jump {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.inline-form {
+    display: inline-flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.filter-bar {
+    margin-bottom: 20px;
+    padding: 10px 15px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+}
+
+.filter-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.schedule-section {
+    margin-bottom: 30px;
+}
+
+.section-title {
+    background: var(--maroon);
+    color: white;
+    padding: 10px 15px;
+    border-radius: var(--border-radius);
+    margin-bottom: 15px;
+}
+
+.truck-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    gap: 20px;
+}
+
+.truck-card {
+    background: white;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+
+.truck-card.cancelled {
+    opacity: 0.6;
+}
+
+.truck-card.priority-hot {
+    border-left: 4px solid var(--danger);
+}
+
+.truck-card.priority-rush {
+    border-left: 4px solid var(--warning);
+}
+
+.truck-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 15px;
+    background: var(--gray-100);
+    border-bottom: 1px solid var(--gray-200);
+}
+
+.truck-type {
+    font-weight: 600;
+}
+
+.truck-status {
+    padding: 3px 10px;
+    border-radius: 15px;
+    font-size: 0.8em;
+    font-weight: 500;
+}
+
+.status-scheduled { background: var(--info); color: white; }
+.status-expected_arrival { background: var(--warning); color: black; }
+.status-loading_unloading { background: var(--maroon); color: white; }
+.status-complete { background: var(--success); color: white; }
+.status-cancelled { background: var(--gray-400); color: white; }
+
+.truck-body {
+    padding: 15px;
+}
+
+.truck-carrier {
+    margin-bottom: 10px;
+}
+
+.truck-carrier .driver {
+    display: block;
+    font-size: 0.9em;
+    color: var(--gray-600);
+}
+
+.truck-route {
+    margin-bottom: 10px;
+    padding: 8px;
+    background: var(--gray-50);
+    border-radius: 5px;
+    font-size: 0.9em;
+}
+
+.route-label {
+    color: var(--gray-600);
+}
+
+.truck-jobs {
+    margin-bottom: 10px;
+}
+
+.job-count {
+    background: var(--info);
+    color: white;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.85em;
+}
+
+.no-jobs {
+    color: var(--gray-500);
+    font-style: italic;
+}
+
+.truck-notes {
+    color: var(--gray-600);
+    font-size: 0.85em;
+    padding: 8px;
+    background: var(--gray-50);
+    border-radius: 5px;
+}
+
+.truck-actions {
+    padding: 10px 15px;
+    background: var(--gray-50);
+    border-top: 1px solid var(--gray-200);
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.empty-window {
+    padding: 20px;
+    text-align: center;
+    color: var(--gray-500);
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+}
+
+.empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--gray-500);
+}
+
+.empty-state p {
+    margin-bottom: 20px;
+    font-size: 1.2em;
+}
+
+/* Mobile */
+@media (max-width: 768px) {
+    .schedule-nav {
+        flex-direction: column;
+        gap: 15px;
+    }
+    
+    .truck-grid {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+{% endblock %}

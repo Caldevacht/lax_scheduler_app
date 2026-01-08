@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+
+{% block title %}Carriers & Vendors - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Carriers & Vendors</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('carrier_new') }}" class="btn btn-primary">+ Add Carrier</a>
+        <a href="{{ url_for('vendor_new') }}" class="btn btn-outline">+ Add Vendor</a>
+        <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline">← Dashboard</a>
+    </div>
+</div>
+
+<div class="carrier-vendor-grid">
+    <!-- Carriers Section -->
+    <div class="section-card">
+        <h2>🚚 Carriers / Trucking Companies</h2>
+        
+        {% if carriers %}
+        <div class="carrier-list">
+            {% for carrier in carriers %}
+            <div class="carrier-card">
+                <div class="carrier-header">
+                    <h3>{{ carrier.name }}</h3>
+                    <span class="carrier-type">{{ carrier.carrier_type or 'General' }}</span>
+                </div>
+                
+                {% if carrier.phone or carrier.email %}
+                <div class="carrier-contact">
+                    {% if carrier.phone %}📞 {{ carrier.phone }}{% endif %}
+                    {% if carrier.email %}<br>✉️ {{ carrier.email }}{% endif %}
+                </div>
+                {% endif %}
+                
+                {% if carrier.notes %}
+                <div class="carrier-notes">{{ carrier.notes }}</div>
+                {% endif %}
+                
+                <div class="carrier-actions">
+                    <a href="{{ url_for('carrier_edit', carrier_id=carrier.id) }}" class="btn btn-sm btn-outline">Edit</a>
+                    <a href="{{ url_for('carrier_contacts', carrier_id=carrier.id) }}" class="btn btn-sm btn-outline">Contacts</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-message">No carriers added yet.</p>
+        {% endif %}
+    </div>
+    
+    <!-- Vendors Section -->
+    <div class="section-card">
+        <h2>🏭 Vendors</h2>
+        
+        <div class="vendor-tabs">
+            <button class="vendor-tab active" onclick="showVendorTab('galvanizers')">Galvanizers</button>
+            <button class="vendor-tab" onclick="showVendorTab('materials')">Material Suppliers</button>
+            <button class="vendor-tab" onclick="showVendorTab('other')">Other</button>
+        </div>
+        
+        <div id="vendors-galvanizers" class="vendor-content active">
+            {% set galv_vendors = vendors|selectattr('vendor_type', 'equalto', 'galvanizer')|list %}
+            {% if galv_vendors %}
+            <div class="vendor-list">
+                {% for vendor in galv_vendors %}
+                <div class="vendor-card">
+                    <div class="vendor-header">
+                        <h3>{{ vendor.name }}</h3>
+                    </div>
+                    
+                    {% if vendor.addresses %}
+                    <div class="vendor-addresses">
+                        {% for addr in vendor.addresses %}
+                        <div class="address-item">
+                            <strong>{{ addr.address_name or 'Main' }}</strong>
+                            {% if addr.is_default %}<span class="default-badge">Default</span>{% endif %}
+                            <br>{{ addr.street }}<br>
+                            {{ addr.city }}, {{ addr.state }} {{ addr.zip }}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    
+                    <div class="vendor-actions">
+                        <a href="{{ url_for('vendor_edit', vendor_id=vendor.id) }}" class="btn btn-sm btn-outline">Edit</a>
+                        <a href="{{ url_for('vendor_contacts', vendor_id=vendor.id) }}" class="btn btn-sm btn-outline">Contacts</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="empty-message">No galvanizers added.</p>
+            {% endif %}
+        </div>
+        
+        <div id="vendors-materials" class="vendor-content">
+            {% set mat_vendors = vendors|selectattr('vendor_type', 'equalto', 'material_supplier')|list %}
+            {% if mat_vendors %}
+            <div class="vendor-list">
+                {% for vendor in mat_vendors %}
+                <div class="vendor-card">
+                    <h3>{{ vendor.name }}</h3>
+                    <div class="vendor-actions">
+                        <a href="{{ url_for('vendor_edit', vendor_id=vendor.id) }}" class="btn btn-sm btn-outline">Edit</a>
+                        <a href="{{ url_for('vendor_contacts', vendor_id=vendor.id) }}" class="btn btn-sm btn-outline">Contacts</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="empty-message">No material suppliers added.</p>
+            {% endif %}
+        </div>
+        
+        <div id="vendors-other" class="vendor-content">
+            {% set other_vendors = vendors|rejectattr('vendor_type', 'equalto', 'galvanizer')|rejectattr('vendor_type', 'equalto', 'material_supplier')|list %}
+            {% if other_vendors %}
+            <div class="vendor-list">
+                {% for vendor in other_vendors %}
+                <div class="vendor-card">
+                    <h3>{{ vendor.name }}</h3>
+                    <span class="vendor-type-badge">{{ vendor.vendor_type }}</span>
+                    <div class="vendor-actions">
+                        <a href="{{ url_for('vendor_edit', vendor_id=vendor.id) }}" class="btn btn-sm btn-outline">Edit</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="empty-message">No other vendors added.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<style>
+.carrier-vendor-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 25px;
+}
+
+@media (max-width: 1000px) {
+    .carrier-vendor-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.section-card {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 25px;
+    box-shadow: var(--shadow);
+}
+
+.section-card h2 {
+    color: var(--primary);
+    margin-bottom: 20px;
+}
+
+.carrier-list, .vendor-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.carrier-card, .vendor-card {
+    border: 1px solid var(--gray-200);
+    border-radius: var(--border-radius);
+    padding: 15px;
+}
+
+.carrier-header, .vendor-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.carrier-header h3, .vendor-header h3 {
+    margin: 0;
+    font-size: 1.1em;
+}
+
+.carrier-type {
+    background: var(--gray-100);
+    padding: 3px 10px;
+    border-radius: 10px;
+    font-size: 0.85em;
+}
+
+.carrier-contact {
+    font-size: 0.9em;
+    color: var(--gray-600);
+    margin-bottom: 10px;
+}
+
+.carrier-notes {
+    font-size: 0.9em;
+    color: var(--gray-500);
+    font-style: italic;
+    margin-bottom: 10px;
+}
+
+.carrier-actions, .vendor-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.vendor-tabs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    border-bottom: 2px solid var(--gray-200);
+    padding-bottom: 10px;
+}
+
+.vendor-tab {
+    padding: 8px 16px;
+    border: none;
+    background: var(--gray-100);
+    border-radius: var(--border-radius);
+    cursor: pointer;
+}
+
+.vendor-tab.active {
+    background: var(--primary);
+    color: white;
+}
+
+.vendor-content {
+    display: none;
+}
+
+.vendor-content.active {
+    display: block;
+}
+
+.vendor-addresses {
+    margin: 10px 0;
+}
+
+.address-item {
+    background: var(--gray-100);
+    padding: 10px;
+    border-radius: var(--border-radius);
+    margin-bottom: 8px;
+    font-size: 0.9em;
+}
+
+.default-badge {
+    background: var(--success);
+    color: white;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.75em;
+    margin-left: 5px;
+}
+
+.empty-message {
+    text-align: center;
+    color: var(--gray-500);
+    padding: 20px;
+}
+</style>
+
+<script>
+function showVendorTab(tab) {
+    document.querySelectorAll('.vendor-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.vendor-content').forEach(c => c.classList.remove('active'));
+    
+    event.target.classList.add('active');
+    document.getElementById('vendors-' + tab).classList.add('active');
+}
+</script>
+{% endblock %}

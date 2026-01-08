@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+
+{% block title %}TV Display Boards - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>TV Display Boards</h1>
+    <a href="{{ url_for('admin_tv_board_new') }}" class="btn btn-primary">+ Create Board</a>
+</div>
+
+<p class="page-description">
+    Create custom TV displays that show 2-6 workcenters side by side. 
+    Each board can be displayed on a dedicated TV screen.
+</p>
+
+{% if boards %}
+<div class="tv-boards-grid">
+    {% for board in boards %}
+    <div class="tv-board-card">
+        <div class="tv-board-header">
+            <h3>{{ board.name }}</h3>
+            <span class="location-badge">{{ board.location_filter }}</span>
+        </div>
+        <div class="tv-board-workcenters">
+            {% for wc in board.workcenters %}
+            <span class="wc-tag">{{ wc }}</span>
+            {% endfor %}
+        </div>
+        <div class="tv-board-actions">
+            <a href="{{ url_for('tv_board', board_id=board.id) }}" class="btn btn-sm btn-primary" target="_blank">
+                📺 View Display
+            </a>
+            <a href="{{ url_for('admin_tv_board_edit', board_id=board.id) }}" class="btn btn-sm btn-outline">
+                Edit
+            </a>
+            <form method="POST" action="{{ url_for('admin_tv_board_delete', board_id=board.id) }}" 
+                  style="display:inline;" onsubmit="return confirm('Delete this board?');">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+        </div>
+        <div class="tv-board-url">
+            <small>URL: <code>{{ url_for('tv_board', board_id=board.id, _external=True) }}</code></small>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>No TV display boards created yet.</p>
+    <p>Create a board to show multiple workcenters on a single TV screen.</p>
+    <a href="{{ url_for('admin_tv_board_new') }}" class="btn btn-primary">Create First Board</a>
+</div>
+{% endif %}
+
+<style>
+.page-description {
+    color: var(--gray-600);
+    margin-bottom: 25px;
+}
+
+.tv-boards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    gap: 20px;
+}
+
+.tv-board-card {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+}
+
+.tv-board-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.tv-board-header h3 {
+    margin: 0;
+    color: var(--primary);
+}
+
+.location-badge {
+    background: var(--gray-200);
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 0.85em;
+}
+
+.tv-board-workcenters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 15px;
+}
+
+.wc-tag {
+    background: var(--gray-100);
+    border: 1px solid var(--gray-300);
+    padding: 4px 10px;
+    border-radius: 15px;
+    font-size: 0.85em;
+}
+
+.tv-board-actions {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.tv-board-url {
+    padding-top: 10px;
+    border-top: 1px solid var(--gray-200);
+}
+
+.tv-board-url code {
+    background: var(--gray-100);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.8em;
+    word-break: break-all;
+}
+</style>
+{% endblock %}

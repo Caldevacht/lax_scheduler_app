@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+
+{% block title %}{% if user %}Edit User{% else %}New User{% endif %} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{% if user %}Edit User: {{ user.first_name }} {{ user.last_name }}{% else %}Create New User{% endif %}</h1>
+    <a href="{{ url_for('admin_users') }}" class="btn btn-outline">← Back to Users</a>
+</div>
+
+<form method="POST" class="user-form">
+    <div class="form-section">
+        <h2>User Information</h2>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="first_name">First Name *</label>
+                <input type="text" id="first_name" name="first_name" required
+                       value="{{ user.first_name if user else '' }}">
+            </div>
+            
+            <div class="form-group">
+                <label for="last_name">Last Name *</label>
+                <input type="text" id="last_name" name="last_name" required
+                       value="{{ user.last_name if user else '' }}">
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="employee_id">Employee ID</label>
+                <input type="text" id="employee_id" name="employee_id"
+                       value="{{ user.employee_id if user else '' }}"
+                       placeholder="Company employee ID">
+            </div>
+            
+            <div class="form-group">
+                <label for="email">Email Address</label>
+                <input type="email" id="email" name="email"
+                       value="{{ user.email if user else '' }}"
+                       placeholder="user@laxfabricating.com">
+                <small class="form-help">Required for email notifications</small>
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="username">Username *</label>
+                <input type="text" id="username" name="username" required
+                       value="{{ user.username if user else '' }}"
+                       {% if user %}readonly{% endif %}>
+                {% if user %}
+                <small class="form-help">Username cannot be changed</small>
+                {% endif %}
+            </div>
+            
+            <div class="form-group">
+                <label for="password">Password {% if not user %}*{% endif %}</label>
+                <input type="password" id="password" name="password"
+                       {% if not user %}required{% endif %}
+                       placeholder="{% if user %}Leave blank to keep current{% else %}Enter password{% endif %}">
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="role">Role *</label>
+                <select id="role" name="role" required onchange="toggleWorkcenterSection()">
+                    <option value="worker" {% if user and user.role == 'worker' %}selected{% endif %}>Worker (Station access only)</option>
+                    <option value="manager" {% if user and user.role == 'manager' %}selected{% endif %}>Manager (Shipping/Yard)</option>
+                    <option value="management" {% if user and user.role == 'management' %}selected{% endif %}>Management (Can create draft jobs)</option>
+                    <option value="foreman" {% if user and user.role == 'foreman' %}selected{% endif %}>Foreman (Full job control)</option>
+                    <option value="admin" {% if user and user.role == 'admin' %}selected{% endif %}>Admin (Full system access)</option>
+                </select>
+                <small class="form-help">Management can submit jobs for foreman review. Foreman can approve/create jobs directly.</small>
+            </div>
+            
+            <div class="form-group">
+                <label for="location">Primary Location *</label>
+                <select id="location" name="location" required>
+                    {% for code, name in locations %}
+                    <option value="{{ code }}" {% if user and user.location == code %}selected{% endif %}>
+                        {{ code }} - {{ name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        
+        {% if user %}
+        <div class="form-group checkbox-group">
+            <label class="checkbox-label">
+                <input type="checkbox" name="active" value="1"
+                       {% if user.active %}checked{% endif %}>
+                <span class="checkbox-text">Active User</span>
+            </label>
+        </div>
+        {% endif %}
+    </div>
+    
+    <div class="form-section" id="workcenter-section">
+        <h2>Assigned Workcenters</h2>
+        <p class="form-help">Select which workcenters this worker can update:</p>
+        
+        <div class="workcenter-checkboxes">
+            {% for wc in workcenters %}
+            <label class="checkbox-label workcenter-checkbox">
+                <input type="checkbox" name="workcenters" value="{{ wc }}"
+                       {% if user and assigned_workcenters and wc in assigned_workcenters %}checked{% endif %}>
+                <span class="checkbox-text">{{ wc }}</span>
+            </label>
+            {% endfor %}
+        </div>
+        
+        <div class="form-actions-inline">
+            <button type="button" class="btn btn-sm btn-outline" onclick="selectAllWorkcenters()">Select All</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="clearAllWorkcenters()">Clear All</button>
+        </div>
+    </div>
+    
+    <!-- Notification Preferences Section -->
+    <div class="form-section">
+        <h2>🔔 Notification Preferences</h2>
+        <p class="form-help">Configure which notifications this user receives. User can also adjust these in their own settings.</p>
+        
+        <div class="notif-prefs-grid">
+            <div class="notif-pref-group">
+                <h4>📧 Email Notifications</h4>
+                <label class="checkbox-label">
+                    <input type="checkbox" name="email_enabled" value="1"
+                           {% if not user or prefs.email_enabled %}checked{% endif %}>
+                    <span class="checkbox-text">Enable Email Notifications</span>
+                </label>
+                
+                <div class="sub-prefs">
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="email_job_assigned" value="1"
+                               {% if not user or prefs.email_job_assigned %}checked{% endif %}>
+                        <span class="checkbox-text">Job Assigned</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="email_hold_placed" value="1"
+                               {% if not user or prefs.email_hold_placed %}checked{% endif %}>
+                        <span class="checkbox-text">Hold Placed</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="email_hold_released" value="1"
+                               {% if not user or prefs.email_hold_released %}checked{% endif %}>
+                        <span class="checkbox-text">Hold Released</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="email_job_completed" value="1"
+                               {% if not user or prefs.email_job_completed %}checked{% endif %}>
+                        <span class="checkbox-text">Job Completed</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="email_po_received" value="1"
+                               {% if not user or prefs.email_po_received %}checked{% endif %}>
+                        <span class="checkbox-text">PO Items Received</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="email_mention" value="1"
+                               {% if not user or prefs.email_mention %}checked{% endif %}>
+                        <span class="checkbox-text">Mentioned in Notes</span>
+                    </label>
+                </div>
+            </div>
+            
+            <div class="notif-pref-group">
+                <h4>🔔 In-App Notifications</h4>
+                <label class="checkbox-label">
+                    <input type="checkbox" name="inapp_enabled" value="1"
+                           {% if not user or prefs.inapp_enabled %}checked{% endif %}>
+                    <span class="checkbox-text">Enable In-App Notifications</span>
+                </label>
+                <p class="form-help" style="margin-top:10px;">Shows notification bell and alerts within the app.</p>
+            </div>
+        </div>
+        
+        <div class="quick-presets">
+            <span>Quick Presets:</span>
+            <button type="button" class="btn btn-sm btn-outline" onclick="setNotifPreset('all')">All On</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="setNotifPreset('essential')">Essential Only</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="setNotifPreset('none')">All Off</button>
+        </div>
+    </div>
+    
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-lg">
+            {% if user %}Update User{% else %}Create User{% endif %}
+        </button>
+        <a href="{{ url_for('admin_users') }}" class="btn btn-outline btn-lg">Cancel</a>
+    </div>
+</form>
+
+<style>
+.notif-prefs-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+
+.notif-pref-group {
+    background: var(--gray-50);
+    padding: 15px;
+    border-radius: var(--border-radius);
+}
+
+.notif-pref-group h4 {
+    margin: 0 0 15px 0;
+    color: var(--primary);
+}
+
+.sub-prefs {
+    margin-left: 25px;
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.quick-presets {
+    margin-top: 15px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.quick-presets span {
+    color: var(--gray-600);
+    font-size: 0.9em;
+}
+
+@media (max-width: 768px) {
+    .notif-prefs-grid {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+
+<script>
+function toggleWorkcenterSection() {
+    const role = document.getElementById('role').value;
+    const section = document.getElementById('workcenter-section');
+    section.style.display = (role === 'worker') ? 'block' : 'none';
+}
+
+function selectAllWorkcenters() {
+    document.querySelectorAll('input[name="workcenters"]').forEach(cb => cb.checked = true);
+}
+
+function clearAllWorkcenters() {
+    document.querySelectorAll('input[name="workcenters"]').forEach(cb => cb.checked = false);
+}
+
+function setNotifPreset(preset) {
+    const emailEnabled = document.querySelector('input[name="email_enabled"]');
+    const inappEnabled = document.querySelector('input[name="inapp_enabled"]');
+    const emailSubs = document.querySelectorAll('.sub-prefs input[type="checkbox"]');
+    
+    if (preset === 'all') {
+        emailEnabled.checked = true;
+        inappEnabled.checked = true;
+        emailSubs.forEach(cb => cb.checked = true);
+    } else if (preset === 'essential') {
+        emailEnabled.checked = true;
+        inappEnabled.checked = true;
+        // Only holds and mentions
+        emailSubs.forEach(cb => {
+            const name = cb.getAttribute('name');
+            cb.checked = (name === 'email_hold_placed' || name === 'email_hold_released' || name === 'email_mention');
+        });
+    } else if (preset === 'none') {
+        emailEnabled.checked = false;
+        inappEnabled.checked = false;
+        emailSubs.forEach(cb => cb.checked = false);
+    }
+}
+
+// Initial toggle
+toggleWorkcenterSection();
+</script>
+{% endblock %}

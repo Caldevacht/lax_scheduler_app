@@ -1,0 +1,391 @@
+{% extends "base.html" %}
+
+{% block title %}Home - LaX Fabricating Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Dashboard</h1>
+    <p class="subtitle">Welcome back, {{ current_user.first_name }}</p>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-number">{{ total_active }}</div>
+        <div class="stat-label">Active Jobs</div>
+        <a href="{{ url_for('job_list') }}" class="stat-link">View All</a>
+    </div>
+    
+    {% if hot_jobs > 0 %}
+    <div class="stat-card stat-hot">
+        <div class="stat-number">{{ hot_jobs }}</div>
+        <div class="stat-label">Hot Jobs</div>
+        <a href="{{ url_for('job_list') }}" class="stat-link">View Jobs</a>
+    </div>
+    {% endif %}
+    
+    <div class="stat-card stat-rush">
+        <div class="stat-number">{{ rush_jobs }}</div>
+        <div class="stat-label">Rush+ Jobs</div>
+        <a href="{{ url_for('job_list') }}" class="stat-link">View Jobs</a>
+    </div>
+    
+    <div class="stat-card stat-warning">
+        <div class="stat-number">{{ shipping_soon }}</div>
+        <div class="stat-label">Shipping This Week</div>
+    </div>
+    
+    <div class="stat-card stat-hold">
+        <div class="stat-number">{{ total_held }}</div>
+        <div class="stat-label">On Hold</div>
+        <a href="{{ url_for('job_list') }}?show_held=1" class="stat-link">View Held</a>
+    </div>
+    
+    {% if draft_jobs > 0 and current_user.role in ['admin', 'foreman'] %}
+    <div class="stat-card stat-draft">
+        <div class="stat-number">{{ draft_jobs }}</div>
+        <div class="stat-label">Drafts Pending</div>
+        <a href="#drafts" class="stat-link">Review</a>
+    </div>
+    {% endif %}
+</div>
+
+{% if drafts and current_user.role in ['admin', 'foreman'] %}
+<div class="dashboard-section draft-section" id="drafts">
+    <h2>Draft Jobs Pending Review</h2>
+    <p class="section-desc">These jobs were submitted by management and need your approval.</p>
+    <div class="draft-list">
+        {% for draft in drafts %}
+        <div class="draft-card">
+            <div class="draft-info">
+                <strong>Job #{{ draft.number }}{{ draft.addendum }}</strong>
+                <span class="draft-desc">{{ draft.description or 'No description' }}</span>
+                <span class="draft-meta">Submitted by {{ draft.draft_submitted_by }} on {{ draft.draft_submitted_at }}</span>
+            </div>
+            <div class="draft-actions">
+                <a href="{{ url_for('draft_review', job_id=draft.id) }}" class="btn btn-primary btn-sm">Review &amp; Approve</a>
+                <form method="POST" action="{{ url_for('draft_reject', job_id=draft.id) }}" style="display:inline;">
+                    <button type="submit" class="btn btn-danger btn-sm" 
+                            onclick="return confirm('Reject this draft job?');">Reject</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<div class="dashboard-grid">
+    <div class="dashboard-section">
+        <h2>Quick Actions</h2>
+        <div class="quick-actions">
+            {% if current_user.role in ['admin', 'foreman', 'management'] %}
+            <a href="{{ url_for('job_new') }}" class="action-btn action-primary">
+                <span class="action-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="12" y1="18" x2="12" y2="12"></line>
+                        <line x1="9" y1="15" x2="15" y2="15"></line>
+                    </svg>
+                </span>
+                <span class="action-text">{% if current_user.role == 'management' %}Submit Draft{% else %}New Job{% endif %}</span>
+            </a>
+            {% endif %}
+            
+            <a href="{{ url_for('search') }}" class="action-btn">
+                <span class="action-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                </span>
+                <span class="action-text">Search Jobs</span>
+            </a>
+            
+            <a href="{{ url_for('tv_display') }}" class="action-btn">
+                <span class="action-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect>
+                        <polyline points="17 2 12 7 7 2"></polyline>
+                    </svg>
+                </span>
+                <span class="action-text">TV Display</span>
+            </a>
+            
+            {% if current_user.role in ['admin', 'foreman'] %}
+            <a href="{{ url_for('admin_tv_boards') }}" class="action-btn">
+                <span class="action-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="7" height="7"></rect>
+                        <rect x="14" y="3" width="7" height="7"></rect>
+                        <rect x="14" y="14" width="7" height="7"></rect>
+                        <rect x="3" y="14" width="7" height="7"></rect>
+                    </svg>
+                </span>
+                <span class="action-text">TV Boards</span>
+            </a>
+            {% endif %}
+            
+            {% if current_user.role in ['admin', 'foreman', 'manager', 'management'] %}
+            <a href="{{ url_for('shipping_dashboard') }}" class="action-btn">
+                <span class="action-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="1" y="3" width="15" height="13"></rect>
+                        <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
+                        <circle cx="5.5" cy="18.5" r="2.5"></circle>
+                        <circle cx="18.5" cy="18.5" r="2.5"></circle>
+                    </svg>
+                </span>
+                <span class="action-text">Shipping/Yard</span>
+            </a>
+            {% endif %}
+            
+            <a href="{{ url_for('qc_photos') }}" class="action-btn">
+                <span class="action-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                        <circle cx="12" cy="13" r="4"></circle>
+                    </svg>
+                </span>
+                <span class="action-text">QC Photos</span>
+            </a>
+            
+            <a href="{{ url_for('purchasing_dashboard') }}" class="action-btn">
+                <span class="action-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="9" cy="21" r="1"></circle>
+                        <circle cx="20" cy="21" r="1"></circle>
+                        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                    </svg>
+                </span>
+                <span class="action-text">Purchasing</span>
+            </a>
+            
+            <a href="{{ url_for('calendar_view') }}" class="action-btn">
+                <span class="action-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                </span>
+                <span class="action-text">Calendar</span>
+            </a>
+            
+            {% if current_user.role in ['admin', 'foreman', 'manager'] %}
+            <a href="{{ url_for('reports_dashboard') }}" class="action-btn">
+                <span class="action-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="20" x2="18" y2="10"></line>
+                        <line x1="12" y1="20" x2="12" y2="4"></line>
+                        <line x1="6" y1="20" x2="6" y2="14"></line>
+                    </svg>
+                </span>
+                <span class="action-text">Reports</span>
+            </a>
+            {% endif %}
+            
+            <a href="{{ url_for('job_list') }}" class="action-btn">
+                <span class="action-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="8" y1="6" x2="21" y2="6"></line>
+                        <line x1="8" y1="12" x2="21" y2="12"></line>
+                        <line x1="8" y1="18" x2="21" y2="18"></line>
+                        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                    </svg>
+                </span>
+                <span class="action-text">All Jobs</span>
+            </a>
+        </div>
+    </div>
+    
+    <div class="dashboard-section">
+        <h2>Workcenters</h2>
+        <div class="workcenter-grid">
+            {% for wc in workcenters %}
+            <a href="{{ url_for('station', workcenter=wc.replace(' ', '_').replace('/', '-')) }}" 
+               class="workcenter-link">
+                {{ wc }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+{% if current_user.role == 'worker' %}
+<div class="dashboard-section">
+    <h2>Your Assigned Workcenters</h2>
+    {% set assigned = current_user.id | string %}
+    <div class="assigned-workcenters">
+        <p>Go to your workcenter station to view and update job statuses.</p>
+    </div>
+</div>
+{% endif %}
+
+<style>
+.stat-hot {
+    background: linear-gradient(135deg, #ff6b35 0%, #ff4444 100%);
+    color: white;
+}
+.stat-hot .stat-link { color: rgba(255,255,255,0.9); }
+
+.stat-draft {
+    background: linear-gradient(135deg, #6c757d 0%, #495057 100%);
+    color: white;
+}
+.stat-draft .stat-link { color: rgba(255,255,255,0.9); }
+
+.draft-section {
+    background: #fff3cd;
+    border: 2px solid #ffc107;
+    border-radius: var(--border-radius);
+    padding: 20px;
+    margin-bottom: 30px;
+}
+
+.section-desc {
+    color: var(--gray-600);
+    margin-bottom: 15px;
+}
+
+.draft-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.draft-card {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: var(--shadow);
+}
+
+.draft-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.draft-desc {
+    color: var(--gray-600);
+}
+
+.draft-meta {
+    font-size: 0.85em;
+    color: var(--gray-500);
+}
+
+.draft-actions {
+    display: flex;
+    gap: 10px;
+}
+
+/* Quick Actions with SVG Icons */
+.quick-actions .action-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+}
+
+.quick-actions .action-icon svg {
+    width: 36px;
+    height: 36px;
+    stroke: var(--gray-600);
+}
+
+.quick-actions .action-btn:hover .action-icon svg {
+    stroke: var(--primary);
+}
+
+.quick-actions .action-primary .action-icon svg {
+    stroke: white;
+}
+
+.quick-actions .action-primary:hover .action-icon svg {
+    stroke: white;
+}
+
+/* Mobile Styles for Home */
+@media (max-width: 768px) {
+    .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+    
+    .stat-card {
+        padding: 15px;
+    }
+    
+    .stat-number {
+        font-size: 1.8em;
+    }
+    
+    .stat-label {
+        font-size: 0.8em;
+    }
+    
+    .dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .quick-actions {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+    
+    .action-btn {
+        padding: 20px 10px;
+        min-height: 100px;
+    }
+    
+    .quick-actions .action-icon svg {
+        width: 32px;
+        height: 32px;
+    }
+    
+    .action-text {
+        font-size: 0.8em;
+    }
+    
+    .draft-card {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 15px;
+    }
+    
+    .draft-actions {
+        flex-direction: column;
+    }
+    
+    .draft-actions .btn {
+        width: 100%;
+    }
+    
+    .priority-card {
+        padding: 12px;
+    }
+    
+    .priority-list {
+        gap: 8px;
+    }
+}
+
+@media (max-width: 480px) {
+    .stats-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+    
+    .quick-actions {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+</style>
+{% endblock %}

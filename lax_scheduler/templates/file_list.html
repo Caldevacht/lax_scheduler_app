@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+
+{% block title %}Files - Job #{{ job.number }}{{ job.addendum }} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Files for Job #{{ job.number }}{{ job.addendum }}</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('file_upload', job_id=job.id) }}" class="btn btn-primary">+ Upload File</a>
+        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="btn btn-outline">← Back to Job</a>
+    </div>
+</div>
+
+<div class="file-filters">
+    <a href="{{ url_for('job_files', job_id=job.id) }}" 
+       class="filter-btn {% if not category_filter %}active{% endif %}">All</a>
+    {% for code, name in categories %}
+    <a href="{{ url_for('job_files', job_id=job.id, category=code) }}" 
+       class="filter-btn {% if category_filter == code %}active{% endif %}">{{ name }}</a>
+    {% endfor %}
+</div>
+
+{% if files %}
+<div class="file-grid">
+    {% for file in files %}
+    <div class="file-card {% if highlight_workcenter and file.target_workcenter == highlight_workcenter %}file-highlighted{% endif %}">
+        <div class="file-icon">
+            {% if file.file_type in ['png', 'jpg', 'jpeg', 'gif'] %}
+            <img src="{{ url_for('static', filename='uploads/' + file.filename) }}" alt="{{ file.original_filename }}" class="file-thumbnail">
+            {% elif file.file_type == 'pdf' %}
+            📄
+            {% elif file.file_type in ['doc', 'docx'] %}
+            📝
+            {% elif file.file_type in ['xls', 'xlsx'] %}
+            📊
+            {% else %}
+            📁
+            {% endif %}
+        </div>
+        
+        <div class="file-info">
+            <h3 class="file-name">{{ file.original_filename }}</h3>
+            <div class="file-meta">
+                <span class="file-category">{{ file.category_name }}</span>
+                {% if file.target_workcenter %}
+                <span class="file-target">→ {{ file.target_workcenter }}</span>
+                {% endif %}
+            </div>
+            {% if file.description %}
+            <p class="file-desc">{{ file.description }}</p>
+            {% endif %}
+            <div class="file-footer">
+                <span class="file-uploader">{{ file.uploaded_by }}</span>
+                <span class="file-date">{{ file.uploaded_at }}</span>
+            </div>
+        </div>
+        
+        <div class="file-actions">
+            <a href="{{ url_for('static', filename='uploads/' + file.filename) }}" 
+               target="_blank" class="btn btn-sm btn-outline">View</a>
+            <a href="{{ url_for('static', filename='uploads/' + file.filename) }}" 
+               download="{{ file.original_filename }}" class="btn btn-sm btn-outline">Download</a>
+            {% if current_user.role in ['admin', 'foreman'] %}
+            <form method="POST" action="{{ url_for('file_delete', file_id=file.id) }}" 
+                  style="display:inline;" onsubmit="return confirm('Delete this file?');">
+                <input type="hidden" name="redirect" value="{{ request.url }}">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>No files uploaded for this job yet.</p>
+    <a href="{{ url_for('file_upload', job_id=job.id) }}" class="btn btn-primary">Upload First File</a>
+</div>
+{% endif %}
+
+<style>
+.file-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+    padding: 15px;
+    background: white;
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+}
+
+.filter-btn {
+    padding: 8px 16px;
+    background: var(--gray-100);
+    border-radius: 20px;
+    text-decoration: none;
+    color: var(--gray-700);
+    font-size: 0.9em;
+}
+
+.filter-btn.active {
+    background: var(--primary);
+    color: white;
+}
+
+.file-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    gap: 20px;
+}
+
+.file-card {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+    display: flex;
+    gap: 15px;
+    align-items: flex-start;
+}
+
+.file-card.file-highlighted {
+    border: 2px solid var(--primary);
+    background: rgba(128, 0, 0, 0.03);
+}
+
+.file-icon {
+    font-size: 3em;
+    min-width: 80px;
+    text-align: center;
+}
+
+.file-thumbnail {
+    width: 80px;
+    height: 80px;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
+.file-info {
+    flex: 1;
+}
+
+.file-name {
+    font-size: 1em;
+    margin: 0 0 8px 0;
+    word-break: break-word;
+}
+
+.file-meta {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.file-category {
+    background: var(--gray-200);
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.8em;
+}
+
+.file-target {
+    background: var(--primary);
+    color: white;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.8em;
+}
+
+.file-desc {
+    color: var(--gray-600);
+    font-size: 0.9em;
+    margin: 0 0 8px 0;
+}
+
+.file-footer {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8em;
+    color: var(--gray-500);
+}
+
+.file-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+</style>
+{% endblock %}

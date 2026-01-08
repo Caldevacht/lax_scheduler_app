@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>
+        {% if display_type == 'overview' %}Job Status Overview
+        {% elif display_type == 'workcenter' %}{{ workcenter }}
+        {% elif display_type == 'board' %}{{ board.name }}
+        {% endif %} - LaX TV
+    </title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #16213e 100%);
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+        }
+        
+        .tv-header {
+            background: linear-gradient(135deg, #800000 0%, #5a0000 100%);
+            padding: 12px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 30px rgba(128,0,0,0.5);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        
+        .tv-header-left {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+        
+        .tv-logo {
+            height: 45px;
+            filter: brightness(0) invert(1);
+        }
+        
+        .tv-title {
+            font-size: 1.5em;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        
+        .tv-header-right {
+            display: flex;
+            align-items: center;
+            gap: 25px;
+        }
+        
+        .tv-time {
+            font-size: 1.2em;
+            font-weight: 500;
+            opacity: 0.9;
+        }
+        
+        .tv-nav {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .tv-nav a {
+            color: white;
+            text-decoration: none;
+            padding: 8px 16px;
+            border-radius: 20px;
+            background: rgba(255,255,255,0.1);
+            transition: all 0.3s;
+            font-size: 0.9em;
+        }
+        
+        .tv-nav a:hover, .tv-nav a.active {
+            background: rgba(255,255,255,0.25);
+            transform: translateY(-2px);
+        }
+        
+        .tv-content {
+            padding: 20px;
+        }
+        
+        .tv-filter {
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+        }
+        
+        .tv-filter a {
+            padding: 10px 24px;
+            background: rgba(255,255,255,0.05);
+            color: white;
+            text-decoration: none;
+            border-radius: 25px;
+            transition: all 0.3s;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .tv-filter a:hover {
+            background: rgba(255,255,255,0.1);
+            border-color: rgba(255,255,255,0.2);
+        }
+        
+        .tv-filter a.active {
+            background: #800000;
+            border-color: #800000;
+        }
+        
+        /* ===== OVERVIEW REDESIGN ===== */
+        .overview-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 15px;
+            max-width: 1800px;
+            margin: 0 auto;
+        }
+        
+        .job-card {
+            background: linear-gradient(145deg, #252540 0%, #1e1e35 100%);
+            border-radius: 12px;
+            padding: 0;
+            overflow: hidden;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .job-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+            border-color: rgba(128,0,0,0.5);
+        }
+        
+        .job-card.expanded {
+            grid-column: span 2;
+        }
+        
+        .job-card-header {
+            padding: 15px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .job-card.priority-4 .job-card-header {
+            background: linear-gradient(90deg, rgba(204,0,0,0.3) 0%, transparent 100%);
+            border-left: 4px solid #cc0000;
+        }
+        
+        .job-card.priority-3 .job-card-header {
+            background: linear-gradient(90deg, rgba(255,102,0,0.25) 0%, transparent 100%);
+            border-left: 4px solid #ff6600;
+        }
+        
+        .job-card.on-hold .job-card-header {
+            background: linear-gradient(90deg, rgba(255,193,7,0.2) 0%, transparent 100%);
+            border-left: 4px solid #ffc107;
+        }
+        
+        .job-card-title {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        
+        .job-number {
+            font-size: 1.3em;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .priority-badge {
+            font-size: 0.6em;
+            padding: 3px 8px;
+            border-radius: 10px;
+            font-weight: 600;
+        }
+        
+        .priority-4 .priority-badge {
+            background: #cc0000;
+            animation: pulse 1.5s infinite;
+        }
+        
+        .priority-3 .priority-badge {
+            background: #ff6600;
+            color: #fff;
+            font-weight: 700;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+        }
+        
+        .hold-badge {
+            background: #ffc107;
+            color: #000;
+            font-size: 0.6em;
+            padding: 3px 8px;
+            border-radius: 10px;
+            font-weight: 600;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        
+        .job-desc {
+            color: #aaa;
+            font-size: 0.9em;
+        }
+        
+        .job-meta {
+            text-align: right;
+        }
+        
+        .job-ship-label {
+            font-size: 0.75em;
+            color: #888;
+            text-transform: uppercase;
+        }
+        
+        .job-ship-date {
+            font-size: 1.1em;
+            font-weight: 600;
+            color: #ffc107;
+        }
+        
+        .job-location {
+            font-size: 0.8em;
+            color: #888;
+            margin-top: 4px;
+        }
+        
+        /* Workcenter Progress Bar */
+        .job-progress {
+            padding: 12px 18px;
+        }
+        
+        .progress-bar {
+            display: flex;
+            gap: 3px;
+            height: 8px;
+            border-radius: 4px;
+            overflow: hidden;
+            background: rgba(255,255,255,0.05);
+        }
+        
+        .progress-segment {
+            flex: 1;
+            transition: all 0.3s;
+        }
+        
+        .progress-segment.not-assigned { background: #333; }
+        .progress-segment.blocked { background: #9e9e9e; }  /* Gray - cannot start */
+        .progress-segment.not-started { background: #cc0000; }  /* Red - ready to start */
+        .progress-segment.in-progress { background: #ffc107; }  /* Yellow - working */
+        .progress-segment.complete { background: #4caf50; }  /* Green - done */
+        
+        .progress-stats {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 8px;
+            font-size: 0.8em;
+            color: #888;
+        }
+        
+        .progress-pct {
+            font-weight: 600;
+            color: #28a745;
+        }
+        
+        /* Expanded View */
+        .job-card-details {
+            display: none;
+            padding: 15px 18px;
+            background: rgba(0,0,0,0.2);
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .job-card.expanded .job-card-details {
+            display: block;
+        }
+        
+        .wc-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+        
+        .wc-item {
+            background: rgba(255,255,255,0.05);
+            padding: 8px 10px;
+            border-radius: 6px;
+            font-size: 0.8em;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .wc-item .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+        
+        .wc-item .status-dot.s-blocked { background: #9e9e9e; }  /* Gray - blocked */
+        .wc-item .status-dot.s-0 { background: #cc0000; }  /* Red - ready */
+        .wc-item .status-dot.s-1 { background: #ffc107; }  /* Yellow - in progress */
+        .wc-item .status-dot.s-2 { background: #4caf50; }  /* Green - complete */
+        
+        .wc-item .wc-name {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        
+        .notes-section {
+            margin-top: 10px;
+        }
+        
+        .notes-section h4 {
+            font-size: 0.85em;
+            color: #888;
+            margin-bottom: 8px;
+        }
+        
+        .note-item {
+            background: rgba(255,255,255,0.05);
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            font-size: 0.85em;
+        }
+        
+        .note-item .note-meta {
+            color: #888;
+            font-size: 0.8em;
+            margin-top: 4px;
+        }
+        
+        .job-card-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .job-card-actions a {
+            flex: 1;
+            padding: 10px;
+            text-align: center;
+            background: rgba(255,255,255,0.1);
+            color: white;
+            text-decoration: none;
+            border-radius: 6px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        
+        .job-card-actions a:hover {
+            background: rgba(255,255,255,0.2);
+        }
+        
+        .job-card-actions a.primary {
+            background: #800000;
+        }
+        
+        .job-card-actions a.primary:hover {
+            background: #a00000;
+        }
+        
+        /* Single Workcenter View */
+        .wc-single-view {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        
+        .wc-job-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        
+        .wc-job-card {
+            background: linear-gradient(145deg, #252540 0%, #1e1e35 100%);
+            border-radius: 12px;
+            padding: 20px 25px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .wc-job-card:hover {
+            transform: translateX(5px);
+            border-color: rgba(128,0,0,0.5);
+        }
+        
+        .wc-job-card.priority-4 {
+            border-left: 5px solid #cc0000;
+            background: linear-gradient(90deg, rgba(204,0,0,0.15) 0%, #252540 30%);
+        }
+        
+        .wc-job-card.priority-3 {
+            border-left: 5px solid #ff6600;
+            background: linear-gradient(90deg, rgba(255,102,0,0.15) 0%, #252540 30%);
+        }
+        
+        .wc-job-status {
+            width: 60px;
+            height: 60px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8em;
+            flex-shrink: 0;
+        }
+        
+        .wc-job-status.status-blocked { background: rgba(158,158,158,0.2); }  /* Gray */
+        .wc-job-status.status-0 { background: rgba(204,0,0,0.2); }  /* Red - ready */
+        .wc-job-status.status-1 { background: rgba(255,193,7,0.2); }  /* Yellow */
+        .wc-job-status.status-2 { background: rgba(76,175,80,0.2); }  /* Green */
+        
+        .wc-job-info { flex: 1; }
+        
+        .wc-job-number {
+            font-size: 1.4em;
+            font-weight: 700;
+        }
+        
+        .wc-job-desc {
+            color: #aaa;
+            margin-top: 4px;
+        }
+        
+        .wc-job-meta {
+            display: flex;
+            gap: 15px;
+            margin-top: 8px;
+            font-size: 0.85em;
+            color: #888;
+        }
+        
+        .wc-job-ship {
+            text-align: right;
+        }
+        
+        .wc-job-ship-label {
+            font-size: 0.8em;
+            color: #888;
+        }
+        
+        .wc-job-ship-date {
+            font-size: 1.3em;
+            font-weight: 700;
+            color: #ffc107;
+        }
+        
+        /* Board View */
+        .board-columns {
+            display: flex;
+            gap: 15px;
+            overflow-x: auto;
+            padding-bottom: 20px;
+        }
+        
+        .board-column {
+            flex: 1;
+            min-width: 280px;
+            max-width: 350px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        
+        .board-column-header {
+            background: #800000;
+            padding: 15px;
+            font-weight: 600;
+            text-align: center;
+        }
+        
+        .board-column-content {
+            padding: 10px;
+            max-height: calc(100vh - 250px);
+            overflow-y: auto;
+        }
+        
+        .board-job-card {
+            background: rgba(255,255,255,0.05);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .board-job-card:hover {
+            background: rgba(255,255,255,0.1);
+        }
+        
+        .board-job-card.priority-4 {
+            border-left: 4px solid #cc0000;
+        }
+        
+        .board-job-card.priority-3 {
+            border-left: 4px solid #ff6600;
+        }
+        
+        /* Legend */
+        .tv-legend {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-top: 25px;
+            padding: 15px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 12px;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9em;
+        }
+        
+        .legend-box {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+        }
+        
+        /* Boards dropdown */
+        .boards-dropdown {
+            position: relative;
+        }
+        
+        .boards-dropdown-content {
+            display: none;
+            position: absolute;
+            top: 100%;
+            right: 0;
+            background: #252540;
+            border-radius: 8px;
+            min-width: 200px;
+            box-shadow: 0 4px 30px rgba(0,0,0,0.4);
+            z-index: 100;
+            margin-top: 5px;
+        }
+        
+        .boards-dropdown:hover .boards-dropdown-content {
+            display: block;
+        }
+        
+        .boards-dropdown-content a {
+            display: block;
+            padding: 12px 15px;
+            border-radius: 0;
+        }
+        
+        /* Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 60px;
+            color: #888;
+        }
+        
+        .empty-state-icon {
+            font-size: 3em;
+            margin-bottom: 15px;
+        }
+        
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: rgba(255,255,255,0.05);
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.2);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255,255,255,0.3);
+        }
+    </style>
+</head>
+<body>
+    <header class="tv-header">
+        <div class="tv-header-left">
+            <img src="{{ url_for('static', filename='uploads/lax_logo.png') }}" alt="LaX" class="tv-logo">
+            <h1 class="tv-title">
+                {% if display_type == 'overview' %}
+                Job Status Overview
+                {% elif display_type == 'workcenter' %}
+                {{ workcenter }}
+                {% elif display_type == 'board' %}
+                {{ board.name }}
+                {% endif %}
+            </h1>
+        </div>
+        <div class="tv-header-right">
+            <div class="tv-nav">
+                <a href="{{ url_for('tv_display', location=location_filter) }}" 
+                   class="{% if display_type == 'overview' %}active{% endif %}">Overview</a>
+                
+                {% if tv_boards %}
+                <div class="boards-dropdown">
+                    <a href="#" class="{% if display_type == 'board' %}active{% endif %}">Boards ▾</a>
+                    <div class="boards-dropdown-content">
+                        {% for b in tv_boards %}
+                        <a href="{{ url_for('tv_board', board_id=b.id, location=location_filter) }}">{{ b.name }}</a>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+                
+                <a href="{{ url_for('home') }}">Exit TV</a>
+            </div>
+            <span class="tv-time" id="clock"></span>
+        </div>
+    </header>
+    
+    <div class="tv-content">
+        <div class="tv-filter">
+            <a href="?location=All" class="{% if location_filter == 'All' %}active{% endif %}">All Locations</a>
+            <a href="?location=SG" class="{% if location_filter == 'SG' %}active{% endif %}">Spring Grove</a>
+            <a href="?location=WW" class="{% if location_filter == 'WW' %}active{% endif %}">Westby</a>
+        </div>
+        
+        {% if display_type == 'overview' %}
+        <!-- Redesigned Overview - Card Grid -->
+        <div class="overview-container">
+            {% for item in job_data %}
+            <div class="job-card priority-{{ item.job.priority }} {% if item.job.on_hold %}on-hold{% endif %}" 
+                 data-job-id="{{ item.job.id }}" onclick="toggleCard(this)">
+                <div class="job-card-header">
+                    <div class="job-card-title">
+                        <div class="job-number">
+                            #{{ item.job.number }}{{ item.job.addendum }}
+                            {% if item.job.priority == 4 %}
+                            <span class="priority-badge">🔥 HOT</span>
+                            {% elif item.job.priority == 3 %}
+                            <span class="priority-badge">⚡ RUSH</span>
+                            {% endif %}
+                            {% if item.job.on_hold %}
+                            <span class="hold-badge">⏸️ HOLD</span>
+                            {% endif %}
+                        </div>
+                        <div class="job-desc">{{ item.job.description or 'No description' }}</div>
+                    </div>
+                    <div class="job-meta">
+                        <div class="job-ship-label">Ship Date</div>
+                        <div class="job-ship-date">{{ item.job.current_ship_date or '—' }}</div>
+                        <div class="job-location">📍 {{ item.job.location }}</div>
+                    </div>
+                </div>
+                
+                <div class="job-progress">
+                    <div class="progress-bar">
+                        {% for wc in all_workcenters %}
+                        {% if wc in item.wc_status %}
+                        <div class="progress-segment {% if item.wc_status[wc] == 'blocked' %}blocked{% elif item.wc_status[wc] == 0 %}not-started{% elif item.wc_status[wc] == 1 %}in-progress{% else %}complete{% endif %}"
+                             title="{{ wc }}: {% if item.wc_status[wc] == 'blocked' %}Blocked{% elif item.wc_status[wc] == 0 %}Ready to Start{% elif item.wc_status[wc] == 1 %}In Progress{% else %}Complete{% endif %}"></div>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                    <div class="progress-stats">
+                        <span>{{ item.assigned_count }} workcenters</span>
+                        <span class="progress-pct">{{ item.complete_pct }}% complete</span>
+                    </div>
+                </div>
+                
+                <div class="job-card-details">
+                    <div class="wc-grid">
+                        {% for wc in all_workcenters %}
+                        {% if wc in item.wc_status %}
+                        <div class="wc-item">
+                            <span class="status-dot s-{% if item.wc_status[wc] == 'blocked' %}blocked{% else %}{{ item.wc_status[wc] }}{% endif %}"></span>
+                            <span class="wc-name" title="{{ wc }}">{{ wc }}</span>
+                        </div>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                    
+                    {% if item.notes %}
+                    <div class="notes-section">
+                        <h4>Recent Notes</h4>
+                        {% for note in item.notes[:3] %}
+                        <div class="note-item">
+                            {{ note.text }}
+                            <div class="note-meta">{{ note.created_by }} - {{ note.created_at }}</div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    
+                    <div class="job-card-actions">
+                        <a href="{{ url_for('job_detail', job_id=item.job.id) }}" class="primary">View Full Details</a>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="empty-state" style="grid-column: 1 / -1;">
+                <div class="empty-state-icon">🎉</div>
+                <p style="font-size: 1.3em;">No active jobs</p>
+            </div>
+            {% endfor %}
+        </div>
+        
+        <div class="tv-legend">
+            <div class="legend-item">
+                <span class="legend-box" style="background: #9e9e9e;"></span>
+                <span>Blocked / On Hold</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-box" style="background: #cc0000;"></span>
+                <span>Ready to Start</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-box" style="background: #ffc107;"></span>
+                <span>In Progress</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-box" style="background: #4caf50;"></span>
+                <span>Complete</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-box" style="background: #ff6600;"></span>
+                <span>Rush</span>
+            </div>
+        </div>
+        
+        {% elif display_type == 'workcenter' %}
+        <!-- Single Workcenter View -->
+        <div class="wc-single-view">
+            <div class="wc-job-list">
+                {% for job in jobs %}
+                <div class="wc-job-card priority-{{ job.priority }}" onclick="window.location='{{ url_for('job_detail', job_id=job.id) }}'">
+                    <div class="wc-job-status status-{{ job.status }}">
+                        {% if job.status == 0 %}⬜{% elif job.status == 1 %}🔄{% else %}✅{% endif %}
+                    </div>
+                    <div class="wc-job-info">
+                        <div class="wc-job-number">
+                            {% if job.priority == 4 %}🔥{% elif job.priority == 3 %}⚡{% endif %}
+                            Job #{{ job.number }}{{ job.addendum }}
+                        </div>
+                        <div class="wc-job-desc">{{ job.description or 'No description' }}</div>
+                        <div class="wc-job-meta">
+                            <span>📍 {{ job.location }}</span>
+                            {% if job.status == 1 and job.started_by %}
+                            <span>Started by {{ job.started_by }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="wc-job-ship">
+                        <div class="wc-job-ship-label">Ship Date</div>
+                        <div class="wc-job-ship-date">{{ job.current_ship_date or '—' }}</div>
+                    </div>
+                </div>
+                {% else %}
+                <div class="empty-state">
+                    <div class="empty-state-icon">🎉</div>
+                    <p style="font-size: 1.3em;">No pending jobs</p>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        
+        {% elif display_type == 'board' %}
+        <!-- Multi-Column Board View -->
+        <div class="board-columns">
+            {% for wc in selected_workcenters %}
+            <div class="board-column">
+                <div class="board-column-header">{{ wc }}</div>
+                <div class="board-column-content">
+                    {% if columns[wc] %}
+                    {% for job in columns[wc] %}
+                    <div class="board-job-card priority-{{ job.priority }}" onclick="window.location='{{ url_for('job_detail', job_id=job.id) }}'">
+                        <div style="font-weight: 600; margin-bottom: 5px;">
+                            {% if job.priority >= 3 %}🔴{% endif %}
+                            #{{ job.number }}{{ job.addendum }}
+                        </div>
+                        <div style="font-size: 0.85em; color: #aaa;">{{ job.description or 'No description' }}</div>
+                        <div style="display: flex; justify-content: space-between; margin-top: 8px; font-size: 0.8em; color: #888;">
+                            <span>📍 {{ job.location }}</span>
+                            <span style="color: #ffc107;">{{ job.current_ship_date or '—' }}</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="empty-state" style="padding: 30px;">
+                        <p>🎉</p>
+                        <p style="font-size: 0.9em;">No pending</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+    
+    <script>
+        // Update clock
+        function updateClock() {
+            const now = new Date();
+            const options = { 
+                weekday: 'short', 
+                month: 'short', 
+                day: 'numeric',
+                hour: '2-digit', 
+                minute: '2-digit'
+            };
+            document.getElementById('clock').textContent = now.toLocaleString('en-US', options);
+        }
+        updateClock();
+        setInterval(updateClock, 1000);
+        
+        // Toggle card expansion
+        function toggleCard(card) {
+            // If clicking on a link, don't toggle
+            if (event.target.tagName === 'A') return;
+            
+            card.classList.toggle('expanded');
+        }
+        
+        // Auto-refresh every 30 seconds
+        setTimeout(function() {
+            location.reload();
+        }, 30000);
+    </script>
+</body>
+</html>

@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+
+{% block title %}{% if bol %}Edit BoL{% else %}New Bill of Lading{% endif %} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{% if bol %}Edit BoL #{{ bol.bol_number }}{% else %}New Bill of Lading{% endif %}</h1>
+    <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline">← Back to Shipping</a>
+</div>
+
+<form method="POST" enctype="multipart/form-data" class="bol-form">
+    <div class="form-section">
+        <h2>Shipment Information</h2>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="bol_number">BoL Number *</label>
+                <input type="text" id="bol_number" name="bol_number" required
+                       value="{{ bol.bol_number if bol else '' }}"
+                       placeholder="Enter Bill of Lading number">
+            </div>
+            
+            <div class="form-group">
+                <label for="shipment_type">Shipment Type *</label>
+                <select id="shipment_type" name="shipment_type" required onchange="toggleTypeFields()">
+                    <option value="">Select type...</option>
+                    <option value="inbound" {% if bol and bol.shipment_type == 'inbound' %}selected{% endif %}>Inbound (Receiving)</option>
+                    <option value="outbound" {% if bol and bol.shipment_type == 'outbound' %}selected{% endif %}>Outbound (Shipping)</option>
+                    <option value="galvanizing" {% if bol and bol.shipment_type == 'galvanizing' %}selected{% endif %}>Galvanizing</option>
+                    <option value="transfer" {% if bol and bol.shipment_type == 'transfer' %}selected{% endif %}>Inter-site Transfer</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="order_date">Order Date</label>
+                <input type="date" id="order_date" name="order_date"
+                       value="{{ bol.order_date if bol else '' }}">
+            </div>
+            
+            <div class="form-group">
+                <label for="ship_date">Ship Date</label>
+                <input type="date" id="ship_date" name="ship_date"
+                       value="{{ bol.ship_date if bol else '' }}">
+            </div>
+            
+            <div class="form-group">
+                <label for="received_date">Received Date</label>
+                <input type="date" id="received_date" name="received_date"
+                       value="{{ bol.received_date if bol else '' }}">
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="carrier_id">Carrier</label>
+                <select id="carrier_id" name="carrier_id">
+                    <option value="">Select carrier...</option>
+                    {% for carrier in carriers %}
+                    <option value="{{ carrier.id }}" {% if bol and bol.carrier_id == carrier.id %}selected{% endif %}>
+                        {{ carrier.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+                <small class="form-help"><a href="{{ url_for('carrier_new') }}">+ Add new carrier</a></small>
+            </div>
+            
+            <div class="form-group">
+                <label for="weight">Weight (lbs)</label>
+                <input type="number" id="weight" name="weight" step="0.01"
+                       value="{{ bol.weight if bol else '' }}"
+                       placeholder="Total weight">
+            </div>
+        </div>
+        
+        <!-- Vendor selection for inbound/galvanizing -->
+        <div id="vendor-section" class="form-group" style="display:none;">
+            <label for="vendor_id">Vendor</label>
+            <select id="vendor_id" name="vendor_id">
+                <option value="">Select vendor...</option>
+                {% for vendor in vendors %}
+                <option value="{{ vendor.id }}" {% if bol and bol.vendor_id == vendor.id %}selected{% endif %}>
+                    {{ vendor.name }} ({{ vendor.vendor_type }})
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <!-- Destination for outbound/transfer -->
+        <div id="destination-section" class="form-group" style="display:none;">
+            <label for="destination">Destination</label>
+            <input type="text" id="destination" name="destination"
+                   value="{{ bol.destination if bol else '' }}"
+                   placeholder="Customer/Location address">
+        </div>
+        
+        <!-- Transfer location -->
+        <div id="transfer-section" class="form-group" style="display:none;">
+            <label for="transfer_to">Transfer To</label>
+            <select id="transfer_to" name="transfer_to">
+                <option value="SG" {% if bol and bol.transfer_to == 'SG' %}selected{% endif %}>Spring Grove (SG)</option>
+                <option value="WW" {% if bol and bol.transfer_to == 'WW' %}selected{% endif %}>Westby (WW)</option>
+            </select>
+        </div>
+        
+        <!-- Expected return for galvanizing -->
+        <div id="galv-return-section" class="form-group" style="display:none;">
+            <label for="expected_return">Expected Return Date</label>
+            <input type="date" id="expected_return" name="expected_return"
+                   value="{{ bol.expected_return if bol else '' }}">
+            <small class="form-help">Contact galvanizer to confirm scheduling</small>
+        </div>
+    </div>
+    
+    <div class="form-section">
+        <h2>Jobs on this Shipment</h2>
+        <p class="form-help">Select jobs included in this bill of lading:</p>
+        
+        <div class="job-selector">
+            <input type="text" id="job-search" placeholder="Search jobs..." onkeyup="filterJobs()">
+            <div class="job-checkboxes" id="job-list">
+                {% for job in available_jobs %}
+                <label class="job-checkbox">
+                    <input type="checkbox" name="jobs" value="{{ job.id }}"
+                           {% if bol_jobs and job.id in bol_jobs %}checked{% endif %}>
+                    <span class="job-info">
+                        <strong>#{{ job.number }}{{ job.addendum }}</strong>
+                        <span class="job-desc">{{ job.description or 'No description' }}</span>
+                    </span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="form-section">
+        <h2>Notes</h2>
+        <div class="form-group">
+            <textarea name="notes" rows="4" placeholder="Additional notes about this shipment...">{{ bol.notes if bol else '' }}</textarea>
+        </div>
+    </div>
+    
+    <div class="form-section">
+        <h2>Attachments</h2>
+        <div class="form-group">
+            <label for="attachment">Upload BoL Document</label>
+            <input type="file" id="attachment" name="attachment" accept=".pdf,.png,.jpg,.jpeg">
+            {% if bol and bol.attachment_path %}
+            <p class="current-file">Current: <a href="{{ url_for('static', filename='uploads/' + bol.attachment_path) }}" target="_blank">{{ bol.attachment_path }}</a></p>
+            {% endif %}
+        </div>
+    </div>
+    
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-lg">
+            {% if bol %}Update BoL{% else %}Create BoL{% endif %}
+        </button>
+        <a href="{{ url_for('shipping_dashboard') }}" class="btn btn-outline btn-lg">Cancel</a>
+    </div>
+</form>
+
+<style>
+.job-selector {
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    padding: 15px;
+}
+
+#job-search {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    margin-bottom: 15px;
+}
+
+.job-checkboxes {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.job-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-bottom: 1px solid var(--gray-200);
+    cursor: pointer;
+}
+
+.job-checkbox:hover {
+    background: var(--gray-100);
+}
+
+.job-checkbox input {
+    width: 20px;
+    height: 20px;
+}
+
+.job-info {
+    display: flex;
+    flex-direction: column;
+}
+
+.job-desc {
+    font-size: 0.85em;
+    color: var(--gray-600);
+}
+
+.current-file {
+    margin-top: 10px;
+    font-size: 0.9em;
+}
+</style>
+
+<script>
+function toggleTypeFields() {
+    const type = document.getElementById('shipment_type').value;
+    
+    document.getElementById('vendor-section').style.display = 
+        (type === 'inbound' || type === 'galvanizing') ? 'block' : 'none';
+    
+    document.getElementById('destination-section').style.display = 
+        (type === 'outbound') ? 'block' : 'none';
+    
+    document.getElementById('transfer-section').style.display = 
+        (type === 'transfer') ? 'block' : 'none';
+    
+    document.getElementById('galv-return-section').style.display = 
+        (type === 'galvanizing') ? 'block' : 'none';
+}
+
+function filterJobs() {
+    const search = document.getElementById('job-search').value.toLowerCase();
+    const checkboxes = document.querySelectorAll('.job-checkbox');
+    
+    checkboxes.forEach(cb => {
+        const text = cb.textContent.toLowerCase();
+        cb.style.display = text.includes(search) ? 'flex' : 'none';
+    });
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', toggleTypeFields);
+</script>
+{% endblock %}

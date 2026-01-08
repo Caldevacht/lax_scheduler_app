@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+
+{% block title %}{% if is_draft_review %}Review Draft{% elif edit_mode %}Edit Job{% else %}New Job{% endif %} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{% if is_draft_review %}Review Draft Job #{{ job.number }}{{ job.addendum }}{% elif edit_mode %}Edit Job #{{ job.number }}{{ job.addendum }}{% else %}{% if is_draft %}Submit Draft Job{% else %}Create New Job{% endif %}{% endif %}</h1>
+    <a href="{{ url_for('home') }}" class="btn btn-outline">Back</a>
+</div>
+
+{% if is_draft %}
+<div class="alert alert-info">
+    You are creating a <strong>draft job</strong>. It will be reviewed by the foreman before becoming active.
+</div>
+{% endif %}
+
+{% if is_draft_review %}
+<div class="alert alert-warning">
+    Reviewing draft submitted by <strong>{{ job.draft_submitted_by }}</strong> on {{ job.draft_submitted_at }}. 
+    Assign workcenters and click Approve to activate this job.
+</div>
+{% endif %}
+
+<form method="POST" class="job-form">
+    <div class="form-section">
+        <h2>Job Information</h2>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="number">Job Number * <small>(YYXXX format)</small></label>
+                <input type="text" id="number" name="number" required
+                       value="{{ job.number if job else '' }}"
+                       placeholder="e.g., 26001"
+                       pattern="[0-9]{5}"
+                       title="5-digit job number: YYXXX (e.g., 26001)">
+            </div>
+            
+            <div class="form-group">
+                <label for="addendum">Addendum</label>
+                <input type="text" id="addendum" name="addendum"
+                       value="{{ job.addendum if job else '' }}"
+                       placeholder="e.g., A, B, -200">
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label for="description">Description</label>
+            <input type="text" id="description" name="description"
+                   value="{{ job.description if job else '' }}"
+                   placeholder="e.g., Minneapolis, MN - ATC Tower">
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="customer_name">Customer Name</label>
+                <input type="text" id="customer_name" name="customer_name"
+                       value="{{ job.customer_name if job else '' }}"
+                       placeholder="Customer company name">
+            </div>
+            
+            <div class="form-group">
+                <label for="customer_po">Customer PO #</label>
+                <input type="text" id="customer_po" name="customer_po"
+                       value="{{ job.customer_po if job else '' }}"
+                       placeholder="Customer's PO number">
+            </div>
+            
+            <div class="form-group">
+                <label for="internal_po">Internal PO #</label>
+                <input type="text" id="internal_po" name="internal_po"
+                       value="{{ job.internal_po if job else '' }}"
+                       placeholder="Your PO number">
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="location">Location *</label>
+                <select id="location" name="location" required>
+                    {% for code, name in locations %}
+                    <option value="{{ code }}" {% if job and job.location == code %}selected{% endif %}>
+                        {{ code }} - {{ name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="ship_date">Ship Date</label>
+                <input type="date" id="ship_date" name="ship_date"
+                       value="{{ job.current_ship_date if job else '' }}">
+            </div>
+        </div>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="priority">Priority Level *</label>
+                <select id="priority" name="priority" required>
+                    {% for level, name, desc in priority_levels %}
+                    <option value="{{ level }}" 
+                            {% if job and job.priority == level %}selected{% endif %}
+                            {% if not job and level == default_priority %}selected{% endif %}>
+                        {{ name }} - {{ desc }}
+                    </option>
+                    {% endfor %}
+                </select>
+                <small class="form-help">Hot = Drop everything, Standard = Normal flow, Backlog = Fill-in work</small>
+            </div>
+            
+            <div class="form-group">
+                <label for="blueprint_status">Blueprint Status</label>
+                <select id="blueprint_status" name="blueprint_status">
+                    {% for code, name in blueprint_statuses %}
+                    <option value="{{ code }}" {% if job and job.blueprint_status == code %}selected{% endif %}>
+                        {{ name }}
+                    </option>
+                    {% endfor %}
+                </select>
+                <small class="form-help">Shop floor blocked until "Approved"</small>
+            </div>
+        </div>
+    </div>
+    
+    {% if not is_draft or is_draft_review %}
+    <div class="form-section">
+        <h2>Assign Workcenters</h2>
+        <p class="form-help">Select which workcenters this job needs to pass through. Jobs start with NO workcenters assigned.</p>
+        
+        <!-- Office / Preproduction Workcenters -->
+        <div class="wc-category">
+            <h3>Office / Preproduction</h3>
+            <div class="workcenter-checkboxes">
+                {% for wc in workcenters if wc in office_workcenters %}
+                <label class="checkbox-label workcenter-checkbox">
+                    <input type="checkbox" name="workcenters" value="{{ wc }}"
+                           {% if edit_mode and current_workcenters and wc in current_workcenters %}checked{% endif %}>
+                    <span class="checkbox-text">{{ wc }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+        
+        <!-- Cutting Workcenters -->
+        <div class="wc-category">
+            <h3>Cutting <small>(requires Programming complete)</small></h3>
+            <div class="workcenter-checkboxes">
+                {% for wc in workcenters if wc in cutting_workcenters %}
+                <label class="checkbox-label workcenter-checkbox">
+                    <input type="checkbox" name="workcenters" value="{{ wc }}"
+                           {% if edit_mode and current_workcenters and wc in current_workcenters %}checked{% endif %}>
+                    <span class="checkbox-text">{{ wc }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+        
+        <!-- Drilling/Secondary -->
+        <div class="wc-category">
+            <h3>Drilling / Secondary <small>(requires Cutting complete)</small></h3>
+            <div class="workcenter-checkboxes">
+                {% for wc in workcenters if wc in drilling_workcenters %}
+                <label class="checkbox-label workcenter-checkbox">
+                    <input type="checkbox" name="workcenters" value="{{ wc }}"
+                           {% if edit_mode and current_workcenters and wc in current_workcenters %}checked{% endif %}>
+                    <span class="checkbox-text">{{ wc }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+        
+        <!-- Shop Floor (Fabrication + Finishing) -->
+        <div class="wc-category">
+            <h3>Fabrication &amp; Finishing</h3>
+            <div class="workcenter-checkboxes">
+                {% for wc in workcenters if wc in shop_floor_workcenters and wc not in cutting_workcenters and wc not in drilling_workcenters %}
+                <label class="checkbox-label workcenter-checkbox">
+                    <input type="checkbox" name="workcenters" value="{{ wc }}"
+                           {% if edit_mode and current_workcenters and wc in current_workcenters %}checked{% endif %}>
+                    <span class="checkbox-text">{{ wc }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+        
+        <!-- All remaining workcenters not yet shown -->
+        <div class="wc-category">
+            <h3>Other</h3>
+            <div class="workcenter-checkboxes">
+                {% for wc in workcenters if wc not in office_workcenters and wc not in cutting_workcenters and wc not in drilling_workcenters and wc not in shop_floor_workcenters %}
+                <label class="checkbox-label workcenter-checkbox">
+                    <input type="checkbox" name="workcenters" value="{{ wc }}"
+                           {% if edit_mode and current_workcenters and wc in current_workcenters %}checked{% endif %}>
+                    <span class="checkbox-text">{{ wc }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+        
+        <div class="form-actions-inline">
+            <button type="button" class="btn btn-sm btn-outline" onclick="selectAllWorkcenters()">Select All</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="clearAllWorkcenters()">Clear All</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="selectTypicalJob()">Typical Job</button>
+        </div>
+    </div>
+    {% endif %}
+    
+    {% if is_draft and not is_draft_review %}
+    <input type="hidden" name="is_draft" value="1">
+    {% endif %}
+    
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-lg">
+            {% if is_draft_review %}Approve &amp; Activate Job{% elif edit_mode %}Update Job{% elif is_draft %}Submit Draft for Review{% else %}Create Job{% endif %}
+        </button>
+        <a href="{{ url_for('home') }}" class="btn btn-outline btn-lg">Cancel</a>
+    </div>
+</form>
+
+<style>
+.wc-category {
+    margin-bottom: 20px;
+    padding: 15px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+}
+
+.wc-category h3 {
+    margin: 0 0 10px 0;
+    font-size: 1em;
+    color: var(--gray-700);
+    border-bottom: 1px solid var(--gray-200);
+    padding-bottom: 8px;
+}
+
+.wc-category h3 small {
+    font-weight: normal;
+    color: var(--gray-500);
+}
+
+.dep-note, .loc-note {
+    display: block;
+    color: var(--gray-500);
+    font-size: 0.8em;
+    margin-top: 2px;
+}
+
+.loc-note {
+    color: var(--primary);
+}
+
+.workcenter-checkboxes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px;
+}
+
+.workcenter-checkbox {
+    padding: 8px 12px;
+    background: white;
+    border: 1px solid var(--gray-200);
+    border-radius: var(--border-radius);
+}
+
+.workcenter-checkbox:hover {
+    border-color: var(--primary);
+}
+
+.form-actions-inline {
+    margin-top: 15px;
+    display: flex;
+    gap: 10px;
+}
+</style>
+
+<script>
+function selectAllWorkcenters() {
+    document.querySelectorAll('input[name="workcenters"]').forEach(cb => cb.checked = true);
+}
+
+function clearAllWorkcenters() {
+    document.querySelectorAll('input[name="workcenters"]').forEach(cb => cb.checked = false);
+}
+
+function selectTypicalJob() {
+    // Typical fabrication job workflow - uses actual workcenter names from config
+    const typical = ['Programming', 'Electronic Parts Management', 'Purchasing', 'Python', 'Saw', 
+                     'Fabrication', 'Sand Blasting', 'Paint', 'Quality Control'];
+    document.querySelectorAll('input[name="workcenters"]').forEach(cb => {
+        cb.checked = typical.includes(cb.value);
+    });
+}
+</script>
+{% endblock %}

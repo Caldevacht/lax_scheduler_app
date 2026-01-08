@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block title %}{% if contact %}Edit Contact{% else %}New Contact{% endif %} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{% if contact %}Edit Contact{% else %}New Contact{% endif %}</h1>
+    <a href="{{ back_url }}" class="btn btn-outline">← Back</a>
+</div>
+
+<div class="contact-form-container">
+    <div class="parent-info">
+        <strong>{{ parent_type|title }}:</strong> {{ parent_name }}
+    </div>
+    
+    <form method="POST">
+        <div class="form-section">
+            <h2>Contact Information</h2>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="name">Contact Name *</label>
+                    <input type="text" id="name" name="name" required
+                           value="{{ contact.name if contact else '' }}"
+                           placeholder="Full name">
+                </div>
+                
+                <div class="form-group">
+                    <label for="title">Title/Position</label>
+                    <input type="text" id="title" name="title"
+                           value="{{ contact.title if contact else '' }}"
+                           placeholder="e.g., Dispatch Manager">
+                </div>
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="phone">Phone</label>
+                    <input type="tel" id="phone" name="phone"
+                           value="{{ contact.phone if contact else '' }}"
+                           placeholder="(555) 123-4567">
+                </div>
+                
+                <div class="form-group">
+                    <label for="cell">Cell Phone</label>
+                    <input type="tel" id="cell" name="cell"
+                           value="{{ contact.cell if contact else '' }}"
+                           placeholder="(555) 123-4567">
+                </div>
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" name="email"
+                           value="{{ contact.email if contact else '' }}">
+                </div>
+                
+                <div class="form-group">
+                    <label for="fax">Fax</label>
+                    <input type="tel" id="fax" name="fax"
+                           value="{{ contact.fax if contact else '' }}">
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label class="checkbox-label">
+                    <input type="checkbox" name="is_primary" value="1"
+                           {% if contact and contact.is_primary %}checked{% endif %}>
+                    <span>Primary contact for this {{ parent_type }}</span>
+                </label>
+            </div>
+            
+            <div class="form-group">
+                <label for="notes">Notes</label>
+                <textarea id="notes" name="notes" rows="3" placeholder="Best times to call, preferences, etc.">{{ contact.notes if contact else '' }}</textarea>
+            </div>
+        </div>
+        
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-lg">
+                {% if contact %}Update Contact{% else %}Add Contact{% endif %}
+            </button>
+            <a href="{{ back_url }}" class="btn btn-outline btn-lg">Cancel</a>
+            
+            {% if contact %}
+            <form method="POST" action="{{ url_for('contact_delete', contact_id=contact.id) }}" 
+                  style="display:inline; margin-left:auto;" onsubmit="return confirm('Delete this contact?');">
+                <button type="submit" class="btn btn-danger btn-lg">Delete</button>
+            </form>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<style>
+.contact-form-container {
+    max-width: 700px;
+}
+
+.parent-info {
+    background: var(--gray-100);
+    padding: 15px;
+    border-radius: var(--border-radius);
+    margin-bottom: 25px;
+}
+</style>
+{% endblock %}

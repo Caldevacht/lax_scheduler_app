@@ -1,0 +1,508 @@
+{% extends "base.html" %}
+
+{% block title %}Reports & Analytics - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📊 Reports & Analytics</h1>
+    <div class="page-header-actions">
+        <a href="{{ url_for('home') }}" class="btn btn-outline">← Home</a>
+    </div>
+</div>
+
+<!-- Date Range Filter -->
+<div class="report-filters">
+    <form method="GET" class="filter-form">
+        <div class="filter-group">
+            <label>Date Range:</label>
+            <select name="range" onchange="this.form.submit()">
+                <option value="7" {% if date_range == 7 %}selected{% endif %}>Last 7 Days</option>
+                <option value="30" {% if date_range == 30 %}selected{% endif %}>Last 30 Days</option>
+                <option value="90" {% if date_range == 90 %}selected{% endif %}>Last 90 Days</option>
+                <option value="365" {% if date_range == 365 %}selected{% endif %}>Last Year</option>
+            </select>
+        </div>
+        
+        <div class="filter-group">
+            <label>Location:</label>
+            <select name="location" onchange="this.form.submit()">
+                <option value="All" {% if location == 'All' %}selected{% endif %}>All Locations</option>
+                <option value="SG" {% if location == 'SG' %}selected{% endif %}>SG</option>
+                <option value="WW" {% if location == 'WW' %}selected{% endif %}>WW</option>
+            </select>
+        </div>
+        
+        <a href="{{ url_for('reports_export', range=date_range, location=location) }}" class="btn btn-outline">
+            📥 Export to Excel
+        </a>
+    </form>
+</div>
+
+<!-- Summary Cards -->
+<div class="report-summary">
+    <div class="summary-card">
+        <div class="summary-icon">✅</div>
+        <div class="summary-value">{{ summary.jobs_completed }}</div>
+        <div class="summary-label">Jobs Completed</div>
+    </div>
+    <div class="summary-card">
+        <div class="summary-icon">📦</div>
+        <div class="summary-value">{{ summary.jobs_active }}</div>
+        <div class="summary-label">Active Jobs</div>
+    </div>
+    <div class="summary-card">
+        <div class="summary-icon">⏱️</div>
+        <div class="summary-value">{{ summary.avg_completion_days }}</div>
+        <div class="summary-label">Avg Days to Complete</div>
+    </div>
+    <div class="summary-card {% if summary.on_time_pct >= 80 %}card-success{% elif summary.on_time_pct >= 60 %}card-warning{% else %}card-danger{% endif %}">
+        <div class="summary-icon">🎯</div>
+        <div class="summary-value">{{ summary.on_time_pct }}%</div>
+        <div class="summary-label">On-Time Shipments</div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="charts-row">
+    <div class="chart-card">
+        <h3>Jobs Completed Over Time</h3>
+        <canvas id="completionChart"></canvas>
+    </div>
+    <div class="chart-card">
+        <h3>Jobs by Priority</h3>
+        <canvas id="priorityChart"></canvas>
+    </div>
+</div>
+
+<!-- Workcenter Performance -->
+<div class="report-section">
+    <h2>⚙️ Workcenter Performance</h2>
+    <p class="section-desc">Average time jobs spend at each workcenter (hours)</p>
+    
+    <div class="workcenter-bars">
+        {% for wc in workcenter_stats %}
+        <div class="wc-bar-row">
+            <div class="wc-name">{{ wc.name }}</div>
+            <div class="wc-bar-container">
+                <div class="wc-bar" style="width: {{ wc.pct }}%"></div>
+                <span class="wc-value">{{ wc.avg_hours }}h</span>
+            </div>
+            <div class="wc-count">{{ wc.count }} jobs</div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Hold Analysis -->
+<div class="report-section">
+    <h2>🛑 Hold Analysis</h2>
+    
+    <div class="hold-stats">
+        <div class="hold-stat">
+            <span class="hold-number">{{ hold_stats.total_holds }}</span>
+            <span class="hold-label">Total Holds Placed</span>
+        </div>
+        <div class="hold-stat">
+            <span class="hold-number">{{ hold_stats.avg_hold_days }}</span>
+            <span class="hold-label">Avg Days on Hold</span>
+        </div>
+        <div class="hold-stat">
+            <span class="hold-number">{{ hold_stats.current_holds }}</span>
+            <span class="hold-label">Currently on Hold</span>
+        </div>
+    </div>
+    
+    {% if hold_stats.by_reason %}
+    <h4>Holds by Reason</h4>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Reason</th>
+                <th>Count</th>
+                <th>% of Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for reason in hold_stats.by_reason %}
+            <tr>
+                <td>{{ reason.reason or 'Unspecified' }}</td>
+                <td>{{ reason.count }}</td>
+                <td>{{ reason.pct }}%</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+</div>
+
+<!-- Purchasing Summary -->
+<div class="report-section">
+    <h2>🛒 Purchasing Summary</h2>
+    
+    <div class="po-stats">
+        <div class="po-stat">
+            <span class="po-number">{{ po_stats.total_pos }}</span>
+            <span class="po-label">POs Created</span>
+        </div>
+        <div class="po-stat">
+            <span class="po-number">${{ po_stats.total_value }}</span>
+            <span class="po-label">Total Value</span>
+        </div>
+        <div class="po-stat">
+            <span class="po-number">{{ po_stats.avg_delivery_days }}</span>
+            <span class="po-label">Avg Delivery Days</span>
+        </div>
+        <div class="po-stat {% if po_stats.overdue > 0 %}stat-danger{% endif %}">
+            <span class="po-number">{{ po_stats.overdue }}</span>
+            <span class="po-label">Overdue POs</span>
+        </div>
+    </div>
+    
+    {% if po_stats.by_vendor %}
+    <h4>Top Vendors by PO Count</h4>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Vendor</th>
+                <th>POs</th>
+                <th>Total Value</th>
+                <th>Avg Delivery Days</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for vendor in po_stats.by_vendor[:10] %}
+            <tr>
+                <td>{{ vendor.name or 'Unknown' }}</td>
+                <td>{{ vendor.count }}</td>
+                <td>${{ "%.2f"|format(vendor.total_value) }}</td>
+                <td>{{ vendor.avg_days or '—' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+</div>
+
+<!-- Location Breakdown -->
+<div class="report-section">
+    <h2>📍 Location Breakdown</h2>
+    
+    <div class="location-grid">
+        {% for loc in location_stats %}
+        <div class="location-card">
+            <h4>{{ loc.location }}</h4>
+            <div class="loc-stats">
+                <div class="loc-stat">
+                    <span class="loc-value">{{ loc.active }}</span>
+                    <span class="loc-label">Active</span>
+                </div>
+                <div class="loc-stat">
+                    <span class="loc-value">{{ loc.completed }}</span>
+                    <span class="loc-label">Completed</span>
+                </div>
+                <div class="loc-stat">
+                    <span class="loc-value">{{ loc.on_hold }}</span>
+                    <span class="loc-label">On Hold</span>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+// Completion Chart
+const completionCtx = document.getElementById('completionChart').getContext('2d');
+new Chart(completionCtx, {
+    type: 'line',
+    data: {
+        labels: {{ completion_labels|safe }},
+        datasets: [{
+            label: 'Jobs Completed',
+            data: {{ completion_data|safe }},
+            borderColor: '#800000',
+            backgroundColor: 'rgba(128, 0, 0, 0.1)',
+            fill: true,
+            tension: 0.3
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: { display: false }
+        },
+        scales: {
+            y: { beginAtZero: true }
+        }
+    }
+});
+
+// Priority Chart
+const priorityCtx = document.getElementById('priorityChart').getContext('2d');
+new Chart(priorityCtx, {
+    type: 'doughnut',
+    data: {
+        labels: ['Hot', 'Rush', 'Standard', 'Backlog'],
+        datasets: [{
+            data: {{ priority_data|safe }},
+            backgroundColor: ['#ff4444', '#dc3545', '#800000', '#6c757d']
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: { position: 'bottom' }
+        }
+    }
+});
+</script>
+
+<style>
+.report-filters {
+    background: white;
+    padding: 15px 20px;
+    border-radius: var(--border-radius);
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+}
+
+.filter-form {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.filter-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.filter-group select {
+    padding: 8px 12px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+}
+
+.report-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 20px;
+    margin-bottom: 30px;
+}
+
+.summary-card {
+    background: white;
+    padding: 25px;
+    border-radius: var(--border-radius);
+    text-align: center;
+    box-shadow: var(--shadow);
+}
+
+.summary-card.card-success { border-left: 5px solid var(--success); }
+.summary-card.card-warning { border-left: 5px solid #ffc107; }
+.summary-card.card-danger { border-left: 5px solid var(--danger); }
+
+.summary-icon {
+    font-size: 2em;
+    margin-bottom: 10px;
+}
+
+.summary-value {
+    font-size: 2.5em;
+    font-weight: 700;
+    color: var(--primary);
+}
+
+.summary-label {
+    color: var(--gray-600);
+    font-size: 0.9em;
+    margin-top: 5px;
+}
+
+.charts-row {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 20px;
+    margin-bottom: 30px;
+}
+
+.chart-card {
+    background: white;
+    padding: 20px;
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+}
+
+.chart-card h3 {
+    margin: 0 0 15px 0;
+    color: var(--gray-700);
+}
+
+.report-section {
+    background: white;
+    padding: 25px;
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+    margin-bottom: 25px;
+}
+
+.report-section h2 {
+    margin: 0 0 5px 0;
+    color: var(--primary);
+}
+
+.section-desc {
+    color: var(--gray-500);
+    margin-bottom: 20px;
+}
+
+.workcenter-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.wc-bar-row {
+    display: grid;
+    grid-template-columns: 180px 1fr 80px;
+    align-items: center;
+    gap: 15px;
+}
+
+.wc-name {
+    font-weight: 500;
+    font-size: 0.9em;
+}
+
+.wc-bar-container {
+    background: var(--gray-100);
+    border-radius: 4px;
+    height: 24px;
+    position: relative;
+    overflow: hidden;
+}
+
+.wc-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--primary), #a00000);
+    border-radius: 4px;
+    min-width: 2px;
+}
+
+.wc-value {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.8em;
+    font-weight: 600;
+}
+
+.wc-count {
+    font-size: 0.85em;
+    color: var(--gray-500);
+}
+
+.hold-stats, .po-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 20px;
+    margin-bottom: 25px;
+}
+
+.hold-stat, .po-stat {
+    text-align: center;
+    padding: 15px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+}
+
+.hold-number, .po-number {
+    display: block;
+    font-size: 2em;
+    font-weight: 700;
+    color: var(--primary);
+}
+
+.hold-label, .po-label {
+    color: var(--gray-600);
+    font-size: 0.85em;
+}
+
+.stat-danger .po-number {
+    color: var(--danger);
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+}
+
+.data-table th, .data-table td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--gray-200);
+}
+
+.data-table th {
+    background: var(--gray-50);
+    font-weight: 600;
+}
+
+.location-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 20px;
+}
+
+.location-card {
+    background: var(--gray-50);
+    padding: 20px;
+    border-radius: var(--border-radius);
+}
+
+.location-card h4 {
+    margin: 0 0 15px 0;
+    color: var(--primary);
+}
+
+.loc-stats {
+    display: flex;
+    gap: 20px;
+}
+
+.loc-stat {
+    text-align: center;
+}
+
+.loc-value {
+    display: block;
+    font-size: 1.5em;
+    font-weight: 700;
+}
+
+.loc-label {
+    font-size: 0.8em;
+    color: var(--gray-500);
+}
+
+@media (max-width: 900px) {
+    .charts-row {
+        grid-template-columns: 1fr;
+    }
+    
+    .wc-bar-row {
+        grid-template-columns: 1fr;
+        gap: 5px;
+    }
+    
+    .wc-count {
+        display: none;
+    }
+}
+</style>
+{% endblock %}

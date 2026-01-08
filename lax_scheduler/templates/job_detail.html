@@ -1,0 +1,1064 @@
+{% extends "base.html" %}
+
+{% block title %}Job #{{ job.number }}{{ job.addendum }} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h1>
+            Job #{{ job.number }}{{ job.addendum }}
+            {% if job.priority == 4 %}<span class="badge badge-hot">HOT</span>
+            {% elif job.priority == 3 %}<span class="badge badge-rush">RUSH</span>
+            {% elif job.priority == 1 %}<span class="badge badge-backlog">BACKLOG</span>{% endif %}
+            {% if job.hold_status %}<span class="badge badge-hold">ON HOLD</span>{% endif %}
+        </h1>
+        <p class="subtitle">{{ job.description or 'No description' }}</p>
+    </div>
+    <div class="page-header-right">
+        {% if current_user.role in ['admin', 'foreman'] %}
+        <a href="{{ url_for('job_edit', job_id=job.id) }}" class="btn btn-outline">Edit Job</a>
+        {% endif %}
+        <a href="{{ url_for('home') }}" class="btn btn-outline">Back</a>
+    </div>
+</div>
+
+<!-- Hold Banner -->
+{% if job.hold_status %}
+<div class="hold-banner">
+    <strong>JOB ON HOLD</strong>
+    <span>{{ job.hold_reason }}{% if job.hold_reason_custom %}: {{ job.hold_reason_custom }}{% endif %}</span>
+    <span class="hold-info">Held by {{ job.hold_by }} on {{ job.hold_date }}</span>
+    {% if current_user.role in ['admin', 'foreman'] %}
+    <form method="POST" action="{{ url_for('job_release_hold', job_id=job.id) }}" style="display:inline;">
+        <button type="submit" class="btn btn-sm btn-success">Release Hold</button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- Job Status Controls -->
+<div class="status-controls-panel">
+    <div class="status-control-row">
+        <!-- Bid Status -->
+        <div class="status-control-item">
+            <label>Bid Status</label>
+            <div class="status-badge bid-{{ job.bid_status or 'pre_bid' }}">
+                {% for code, name in bid_statuses %}
+                    {% if code == job.bid_status %}{{ name }}{% endif %}
+                {% endfor %}
+                {% if not job.bid_status %}Pre-Bid{% endif %}
+            </div>
+            {% if current_user.role in ['admin', 'foreman', 'estimator'] %}
+            <form method="POST" action="{{ url_for('update_bid_status', job_id=job.id) }}" class="status-form">
+                <select name="bid_status">
+                    {% for code, name in bid_statuses %}
+                    <option value="{{ code }}" {% if job.bid_status == code %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-primary">Update</button>
+            </form>
+            {% endif %}
+        </div>
+        
+        <!-- Blueprint Status -->
+        <div class="status-control-item">
+            <label>Blueprint Status</label>
+            <div class="status-badge blueprint-{{ job.blueprint_status or 'none' }}">
+                {% for code, name in blueprint_statuses %}
+                    {% if code == job.blueprint_status %}{{ name }}{% endif %}
+                {% endfor %}
+                {% if not job.blueprint_status %}None{% endif %}
+            </div>
+            {% if current_user.role in ['admin', 'foreman'] %}
+            <form method="POST" action="{{ url_for('update_blueprint_status', job_id=job.id) }}" class="status-form">
+                <select name="blueprint_status">
+                    {% for code, name in blueprint_statuses %}
+                    <option value="{{ code }}" {% if job.blueprint_status == code %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-primary">Update</button>
+            </form>
+            {% endif %}
+        </div>
+        
+        <!-- Material Received -->
+        <div class="status-control-item">
+            <label>Material</label>
+            <div class="status-badge {% if job.material_received %}gate-pass{% else %}gate-blocked{% endif %}">
+                {% if job.material_received %}Received{% else %}Not Received{% endif %}
+            </div>
+            {% if current_user.role in ['admin', 'foreman', 'manager'] %}
+                {% if job.material_received %}
+                <form method="POST" action="{{ url_for('mark_material_not_received', job_id=job.id) }}" class="status-form">
+                    <button type="submit" class="btn btn-sm btn-outline">Undo</button>
+                </form>
+                {% else %}
+                <form method="POST" action="{{ url_for('mark_material_received', job_id=job.id) }}" class="status-form">
+                    <button type="submit" class="btn btn-sm btn-success">Mark Received</button>
+                </form>
+                {% endif %}
+            {% endif %}
+        </div>
+        
+        <!-- Release to Production -->
+        <div class="status-control-item">
+            <label>Production</label>
+            <div class="status-badge {% if job.released_to_production %}gate-pass{% else %}gate-blocked{% endif %}">
+                {% if job.released_to_production %}Released{% else %}Not Released{% endif %}
+            </div>
+            {% if current_user.role in ['admin', 'foreman'] %}
+                {% if job.released_to_production %}
+                <form method="POST" action="{{ url_for('unrelease_from_production', job_id=job.id) }}" class="status-form">
+                    <button type="submit" class="btn btn-sm btn-outline">Pull Back</button>
+                </form>
+                {% else %}
+                <form method="POST" action="{{ url_for('release_to_production', job_id=job.id) }}" class="status-form">
+                    <button type="submit" class="btn btn-sm btn-success">Release to Shop</button>
+                </form>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<style>
+.status-controls-panel {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+}
+
+.status-control-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+}
+
+.status-control-item {
+    flex: 1;
+    min-width: 180px;
+    max-width: 250px;
+    padding: 15px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+    border: 1px solid var(--gray-200);
+    overflow: hidden;
+}
+
+.status-control-item label {
+    display: block;
+    font-weight: 600;
+    font-size: 0.85em;
+    color: var(--gray-600);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-weight: 500;
+    font-size: 0.9em;
+    margin-bottom: 10px;
+}
+
+.bid-pre_bid { background: #f5f5f5; color: #757575; }
+.bid-bid_pending { background: #fff3cd; color: #856404; }
+.bid-won { background: #d4edda; color: #155724; }
+.bid-lost { background: #f8d7da; color: #721c24; }
+
+.blueprint-none { background: #f5f5f5; color: #757575; }
+.blueprint-preliminary { background: #fff3cd; color: #856404; }
+.blueprint-submitted { background: #cce5ff; color: #004085; }
+.blueprint-approved { background: #d4edda; color: #155724; }
+.blueprint-revision { background: #f8d7da; color: #721c24; }
+
+.gate-pass { background: #d4edda; color: #155724; }
+.gate-blocked { background: #f8d7da; color: #721c24; }
+
+.status-form {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 8px;
+    flex-wrap: wrap;
+}
+
+.status-form select {
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+    font-size: 0.85em;
+}
+
+.status-form button {
+    flex-shrink: 0;
+}
+</style>
+
+<div class="job-detail-grid">
+    <div class="job-info-section">
+        <h2>Job Information</h2>
+        <div class="info-grid">
+            <div class="info-item">
+                <span class="info-label">Customer</span>
+                <span class="info-value">{{ job.customer_name or '—' }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Customer PO</span>
+                <span class="info-value">{{ job.customer_po or '—' }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Internal PO</span>
+                <span class="info-value">{{ job.internal_po or '—' }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Location</span>
+                <span class="info-value">{{ job.location }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Ship Date</span>
+                <span class="info-value {% if job.current_ship_date %}date-highlight{% endif %}">
+                    {{ job.current_ship_date or 'Not set' }}
+                </span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Priority</span>
+                <span class="info-value priority-{{ job.priority }}">
+                    {% for lvl, name, desc in priority_levels %}
+                        {% if lvl == job.priority %}<strong>{{ name }}</strong> - {{ desc }}{% endif %}
+                    {% endfor %}
+                </span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Created</span>
+                <span class="info-value">{{ job.created_at }} by {{ job.created_by }}</span>
+            </div>
+        </div>
+        
+        {% if current_user.role in ['admin', 'foreman'] and not job.hold_status %}
+        <div class="hold-section">
+            <h3>Put Job On Hold</h3>
+            <form method="POST" action="{{ url_for('job_hold', job_id=job.id) }}" class="hold-form">
+                <select name="hold_reason" required>
+                    <option value="">Select reason...</option>
+                    {% for code, name in hold_reasons %}
+                    <option value="{{ code }}">{{ name }}</option>
+                    {% endfor %}
+                </select>
+                <input type="text" name="hold_reason_custom" placeholder="Additional details (if Other)">
+                <button type="submit" class="btn btn-warning">Put On Hold</button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+    
+    <div class="job-status-section">
+        <h2>Workcenter Status</h2>
+        <div class="workcenter-status-list">
+            {% for wc in job_workcenters %}
+            <div class="workcenter-status-item status-{{ wc.status }} {% if wc.hold_status %}wc-on-hold{% endif %}">
+                <div class="wc-header">
+                    <span class="wc-name">
+                        <a href="{{ url_for('station', workcenter=wc.workcenter_name|replace(' ', '_')|replace('/', '-')) }}" class="wc-link">
+                            {{ wc.workcenter_name }}
+                        </a>
+                        {% if wc.hold_status %}<span class="hold-badge">HOLD</span>{% endif %}
+                    </span>
+                </div>
+                <span class="wc-status-badge">
+                    {% if wc.hold_status %}
+                    On Hold
+                    {% elif wc.status == 0 %}
+                    Not Started
+                    {% elif wc.status == 1 %}
+                    In Progress
+                    {% else %}
+                    Complete
+                    {% endif %}
+                </span>
+                
+                {% if wc.hold_status %}
+                <span class="wc-info">
+                    {{ wc.hold_reason }}{% if wc.hold_reason_custom %}: {{ wc.hold_reason_custom }}{% endif %}
+                    <br><small>By {{ wc.hold_by }}</small>
+                </span>
+                {% elif wc.status > 0 %}
+                <span class="wc-info">
+                    {% if wc.status == 1 %}
+                    Started by {{ wc.started_by }}
+                    {% else %}
+                    Completed by {{ wc.finished_by }} ({{ wc.elapsed_time }})
+                    {% endif %}
+                </span>
+                {% endif %}
+                
+                <!-- Workcenter Hold Controls -->
+                {% if current_user.role in ['admin', 'foreman', 'manager'] and wc.workcenter_name in hold_capable_workcenters %}
+                <div class="wc-hold-controls">
+                    {% if wc.hold_status %}
+                    <form method="POST" action="{{ url_for('workcenter_release_hold', job_id=job.id, workcenter=wc.workcenter_name|replace(' ', '_')|replace('/', '-')) }}">
+                        <button type="submit" class="btn btn-xs btn-success">Release Hold</button>
+                    </form>
+                    {% else %}
+                    <form method="POST" action="{{ url_for('workcenter_hold', job_id=job.id, workcenter=wc.workcenter_name|replace(' ', '_')|replace('/', '-')) }}" class="wc-hold-form">
+                        <select name="hold_reason" required>
+                            <option value="">Hold reason...</option>
+                            {% for code, name in hold_reasons %}
+                            <option value="{{ code }}">{{ name }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-xs btn-warning">Hold</button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            
+            {% if not job_workcenters %}
+            <p class="no-workcenters">No workcenters assigned yet. <a href="{{ url_for('job_edit', job_id=job.id) }}">Assign workcenters</a></p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<style>
+/* Gate Status Panel */
+.gate-status-panel {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+}
+
+.gate-status-panel h3 {
+    margin: 0 0 15px 0;
+    font-size: 1.1em;
+}
+
+.gates-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 15px;
+    margin-bottom: 15px;
+}
+
+.gate-item {
+    padding: 15px;
+    border-radius: var(--border-radius);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.gate-pass {
+    background: #e8f5e9;
+    border: 2px solid #4caf50;
+}
+
+.gate-blocked {
+    background: #fff3e0;
+    border: 2px solid #ff9800;
+}
+
+.gate-icon {
+    font-size: 1.5em;
+}
+
+.gate-name {
+    font-weight: 600;
+    font-size: 0.9em;
+}
+
+.gate-status {
+    font-size: 0.8em;
+    color: var(--gray-600);
+}
+
+/* Priority colors (4-level scale) */
+.priority-4 { color: #cc0000; font-weight: bold; }
+.priority-3 { color: #ff6600; font-weight: bold; }
+.priority-2 { color: var(--gray-700); }
+.priority-1 { color: var(--gray-500); }
+
+/* Workcenter Status */
+.wc-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: space-between;
+}
+
+.wc-link {
+    color: var(--primary);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.wc-link:hover {
+    text-decoration: underline;
+    color: #660000;
+}
+
+.wc-on-hold {
+    background: var(--gray-200) !important;
+    border-left-color: var(--gray-500) !important;
+}
+
+.wc-hold-controls {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--gray-200);
+}
+
+.wc-hold-form {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+}
+
+.wc-hold-form select {
+    flex: 1;
+    padding: 4px 8px;
+    font-size: 0.8em;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+}
+
+.btn-xs {
+    padding: 2px 8px;
+    font-size: 0.75em;
+}
+
+/* Blueprint section */
+.blueprint-section {
+    margin-top: 20px;
+    padding: 15px;
+    background: var(--gray-100);
+    border-radius: var(--border-radius);
+}
+
+.blueprint-section h3 {
+    margin: 0 0 10px 0;
+    font-size: 1em;
+}
+
+.blueprint-status {
+    display: inline-block;
+    padding: 8px 16px;
+    border-radius: 20px;
+    font-weight: 500;
+    margin-bottom: 10px;
+}
+
+.blueprint-none { background: #f5f5f5; color: #757575; }
+.blueprint-bid { background: #fff3cd; color: #856404; }
+.blueprint-submitted { background: #cce5ff; color: #004085; }
+.blueprint-approved { background: #d4edda; color: #155724; }
+.blueprint-revision { background: #f8d7da; color: #721c24; }
+
+.blueprint-form {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.blueprint-form select {
+    flex: 1;
+    padding: 8px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+}
+
+.blueprint-warning {
+    margin-top: 10px;
+    padding: 10px;
+    background: #fff3cd;
+    border-radius: var(--border-radius);
+    font-size: 0.9em;
+    color: #856404;
+}
+
+/* Badges */
+.badge-hot { background: #cc0000; color: white; }
+.badge-rush { background: #ff6600; color: white; }
+.badge-backlog { background: var(--gray-400); color: white; }
+
+.no-workcenters {
+    text-align: center;
+    padding: 20px;
+    color: var(--gray-600);
+}
+</style>
+
+<!-- Files Section -->
+<div class="files-section">
+    <div class="section-header">
+        <h2>Files &amp; Documents</h2>
+        <a href="{{ url_for('job_files', job_id=job.id) }}" class="btn btn-outline">View All</a>
+        {% if current_user.role != 'worker' %}
+        <a href="{{ url_for('file_upload', job_id=job.id) }}" class="btn btn-primary">+ Upload File</a>
+        {% endif %}
+    </div>
+    
+    <!-- Drag & Drop Upload Zone (visible to all except workers) -->
+    {% if current_user.role != 'worker' %}
+    <div id="drop-zone" class="drop-zone">
+        <div class="drop-zone-content">
+            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <p>Drag &amp; drop files here</p>
+            <p class="drop-zone-hint">or <label for="file-input" class="drop-zone-browse">browse</label> to select</p>
+            <input type="file" id="file-input" multiple accept=".pdf,.png,.jpg,.jpeg,.gif,.doc,.docx,.xls,.xlsx" style="display:none;">
+        </div>
+        <div class="drop-zone-uploading" style="display:none;">
+            <div class="upload-spinner"></div>
+            <p>Uploading...</p>
+        </div>
+    </div>
+    {% endif %}
+    
+    {% if files %}
+    <div class="file-list">
+        {% for file in files %}
+        <div class="file-row">
+            <div class="file-icon">
+                {% if file.file_type in ['png', 'jpg', 'jpeg', 'gif'] %}
+                <img src="{{ url_for('static', filename='uploads/' + file.filename) }}" alt="{{ file.original_filename }}">
+                {% elif file.file_type == 'pdf' %}
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#c00" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                {% else %}
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                {% endif %}
+            </div>
+            <div class="file-info">
+                <span class="file-name" title="{{ file.original_filename }}">{{ file.original_filename }}</span>
+                <span class="file-meta">{{ file.category_name }}{% if file.target_workcenter %} &rarr; {{ file.target_workcenter }}{% endif %} &bull; {{ file.uploaded_by }}</span>
+            </div>
+            <div class="file-actions">
+                <!-- View/Download - available to all except workers -->
+                {% if current_user.role != 'worker' %}
+                <a href="{{ url_for('static', filename='uploads/' + file.filename) }}" target="_blank" class="btn btn-sm btn-outline" title="View">View</a>
+                <a href="{{ url_for('file_edit', file_id=file.id) }}" class="btn btn-sm btn-outline" title="Edit">Edit</a>
+                {% endif %}
+                
+                <!-- Delete - only foreman/PM/admin -->
+                {% if current_user.role in ['admin', 'foreman', 'manager'] %}
+                <form method="POST" action="{{ url_for('file_delete', file_id=file.id) }}" style="display:inline;" onsubmit="return confirm('Delete this file?');">
+                    <input type="hidden" name="redirect" value="{{ url_for('job_detail', job_id=job.id) }}">
+                    <button type="submit" class="btn btn-sm btn-danger" title="Delete">Delete</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="no-files">No files uploaded yet.{% if current_user.role != 'worker' %} Drag files above or <a href="{{ url_for('file_upload', job_id=job.id) }}">upload a file</a>.{% endif %}</p>
+    {% endif %}
+</div>
+
+<style>
+.files-section {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 25px;
+    margin-top: 25px;
+    box-shadow: var(--shadow);
+}
+
+.section-header {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.section-header h2 {
+    margin: 0;
+    flex: 1;
+}
+
+/* Drop Zone Styles */
+.drop-zone {
+    border: 2px dashed var(--gray-300);
+    border-radius: var(--border-radius);
+    padding: 30px;
+    text-align: center;
+    margin-bottom: 20px;
+    transition: all 0.3s ease;
+    background: var(--gray-50);
+}
+
+.drop-zone:hover {
+    border-color: var(--primary);
+    background: #fff5f5;
+}
+
+.drop-zone.drag-over {
+    border-color: var(--primary);
+    background: #ffe0e0;
+    transform: scale(1.01);
+}
+
+.drop-zone-content {
+    color: var(--gray-600);
+}
+
+.drop-zone-content svg {
+    margin-bottom: 10px;
+    color: var(--gray-400);
+}
+
+.drop-zone-content p {
+    margin: 5px 0;
+}
+
+.drop-zone-hint {
+    font-size: 0.9em;
+    color: var(--gray-500);
+}
+
+.drop-zone-browse {
+    color: var(--primary);
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.drop-zone-browse:hover {
+    color: #660000;
+}
+
+.drop-zone-uploading {
+    color: var(--primary);
+}
+
+.upload-spinner {
+    width: 40px;
+    height: 40px;
+    border: 3px solid var(--gray-200);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin: 0 auto 10px;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* File List Styles */
+.file-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.file-row {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 12px 15px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+    border: 1px solid var(--gray-200);
+}
+
+.file-row:hover {
+    background: var(--gray-100);
+}
+
+.file-icon {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.file-icon img {
+    width: 40px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+
+.file-icon svg {
+    color: var(--gray-500);
+}
+
+.file-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.file-name {
+    display: block;
+    font-weight: 500;
+    font-size: 0.95em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.file-meta {
+    display: block;
+    font-size: 0.8em;
+    color: var(--gray-500);
+    margin-top: 2px;
+}
+
+.file-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.file-actions .btn-sm {
+    padding: 5px 10px;
+    font-size: 0.8em;
+}
+
+.no-files {
+    text-align: center;
+    padding: 20px;
+    color: var(--gray-600);
+}
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+    .file-row {
+        flex-wrap: wrap;
+    }
+    
+    .file-info {
+        flex-basis: calc(100% - 55px);
+    }
+    
+    .file-actions {
+        flex-basis: 100%;
+        margin-top: 10px;
+        justify-content: flex-end;
+    }
+    
+    .drop-zone {
+        padding: 20px;
+    }
+}
+</style>
+
+<!-- Scheduled Trucks Section -->
+{% if job_trucks %}
+<div class="trucks-section">
+    <div class="section-header">
+        <h2>Scheduled Trucks</h2>
+        <a href="{{ url_for('shipping_calendar') }}" class="btn btn-outline">View Calendar</a>
+    </div>
+    <div class="trucks-list">
+        {% for truck in job_trucks %}
+        <div class="truck-card truck-{{ truck.status }}">
+            <div class="truck-main">
+                <span class="truck-type">
+                    {% if truck.truck_type == 'material_delivery' %}📦 Material Delivery
+                    {% elif truck.truck_type == 'galvanizing' %}🔧 Galvanizing
+                    {% elif truck.truck_type == 'customer_delivery' %}🚚 Customer Delivery
+                    {% elif truck.truck_type == 'inter_site' %}↔️ Inter-site
+                    {% else %}🚛 {{ truck.truck_type }}
+                    {% endif %}
+                </span>
+                <span class="truck-date">{{ truck.scheduled_date }}</span>
+                <span class="truck-status-badge status-{{ truck.status }}">{{ truck.status|title }}</span>
+            </div>
+            <div class="truck-details">
+                {% if truck.carrier_name %}<span>Carrier: {{ truck.carrier_name }}</span>{% endif %}
+                {% if truck.time_window %}<span>Time: {{ truck.time_window|title }}</span>{% endif %}
+                {% if truck.direction %}<span>{{ truck.direction|title }}</span>{% endif %}
+            </div>
+            <div class="truck-actions">
+                <a href="{{ url_for('truck_detail', truck_id=truck.id) }}" class="btn btn-sm btn-outline">View Details</a>
+                <a href="{{ url_for('shipping_calendar', date=truck.scheduled_date) }}" class="btn btn-sm btn-outline">Calendar</a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<style>
+.trucks-section {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 25px;
+    margin-top: 25px;
+    box-shadow: var(--shadow);
+}
+
+.trucks-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.truck-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 15px;
+    padding: 15px;
+    background: var(--gray-50);
+    border-radius: var(--border-radius);
+    border-left: 4px solid var(--gray-400);
+}
+
+.truck-card.truck-scheduled { border-left-color: #2196f3; }
+.truck-card.truck-expected_arrival { border-left-color: #ff9800; }
+.truck-card.truck-loading_unloading { border-left-color: #9c27b0; }
+.truck-card.truck-complete { border-left-color: #4caf50; }
+
+.truck-main {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    flex: 1;
+}
+
+.truck-type {
+    font-weight: 600;
+}
+
+.truck-date {
+    color: var(--gray-600);
+}
+
+.truck-status-badge {
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.8em;
+    font-weight: 500;
+}
+
+.truck-status-badge.status-scheduled { background: #e3f2fd; color: #1565c0; }
+.truck-status-badge.status-expected_arrival { background: #fff3e0; color: #e65100; }
+.truck-status-badge.status-loading_unloading { background: #f3e5f5; color: #7b1fa2; }
+.truck-status-badge.status-complete { background: #e8f5e9; color: #2e7d32; }
+
+.truck-details {
+    display: flex;
+    gap: 15px;
+    font-size: 0.9em;
+    color: var(--gray-600);
+}
+
+.truck-actions {
+    display: flex;
+    gap: 8px;
+}
+
+@media (max-width: 768px) {
+    .truck-main { flex-basis: 100%; }
+    .truck-details { flex-basis: 100%; flex-wrap: wrap; }
+    .truck-actions { flex-basis: 100%; justify-content: flex-end; }
+}
+</style>
+{% endif %}
+
+<div class="notes-section">
+    <h2>Notes</h2>
+    
+    {% if current_user.role in ['admin', 'foreman', 'manager', 'management'] %}
+    <form method="POST" action="{{ url_for('job_add_note', job_id=job.id) }}" class="note-form">
+        <textarea name="note_text" placeholder="Add a note..." rows="2" required></textarea>
+        <button type="submit" class="btn btn-primary">Add Note</button>
+    </form>
+    {% endif %}
+    
+    <div class="notes-list">
+        {% if notes %}
+        {% for note in notes %}
+        <div class="note-item {% if note.resolved %}note-resolved{% endif %}">
+            <div class="note-header">
+                <span class="note-author">{{ note.user_name }}</span>
+                <span class="note-time">{{ note.timestamp }}</span>
+                {% if note.workcenter_name %}
+                <span class="note-workcenter">{{ note.workcenter_name }}</span>
+                {% endif %}
+            </div>
+            <div class="note-text">{{ note.text }}</div>
+            {% if note.attachment_path %}
+            <a href="{{ url_for('static', filename='uploads/' + note.attachment_path) }}" 
+               class="note-attachment" target="_blank">Attachment: {{ note.attachment_path }}</a>
+            {% endif %}
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="no-notes">No notes yet.</p>
+        {% endif %}
+    </div>
+</div>
+
+{% if current_user.role in ['admin', 'foreman'] %}
+<div class="danger-zone">
+    <h3>Danger Zone</h3>
+    <form method="POST" action="{{ url_for('job_archive', job_id=job.id) }}" 
+          onsubmit="return confirm('Are you sure you want to archive this job?');">
+        <button type="submit" class="btn btn-danger">Archive Job</button>
+    </form>
+</div>
+{% endif %}
+
+{% if current_user.role != 'worker' %}
+<script>
+(function() {
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const dropContent = dropZone.querySelector('.drop-zone-content');
+    const dropUploading = dropZone.querySelector('.drop-zone-uploading');
+    const jobId = {{ job.id }};
+    
+    // Prevent default drag behaviors
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, preventDefaults, false);
+        document.body.addEventListener(eventName, preventDefaults, false);
+    });
+    
+    function preventDefaults(e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    
+    // Highlight drop zone when dragging over
+    ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, highlight, false);
+    });
+    
+    ['dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, unhighlight, false);
+    });
+    
+    function highlight() {
+        dropZone.classList.add('drag-over');
+    }
+    
+    function unhighlight() {
+        dropZone.classList.remove('drag-over');
+    }
+    
+    // Handle dropped files
+    dropZone.addEventListener('drop', handleDrop, false);
+    fileInput.addEventListener('change', handleFileSelect, false);
+    
+    function handleDrop(e) {
+        const files = e.dataTransfer.files;
+        handleFiles(files);
+    }
+    
+    function handleFileSelect(e) {
+        const files = e.target.files;
+        handleFiles(files);
+    }
+    
+    function handleFiles(files) {
+        if (files.length === 0) return;
+        
+        // Show uploading state
+        dropContent.style.display = 'none';
+        dropUploading.style.display = 'block';
+        
+        // Upload each file
+        const uploads = Array.from(files).map(file => uploadFile(file));
+        
+        Promise.all(uploads)
+            .then(() => {
+                // Reload page to show new files
+                window.location.reload();
+            })
+            .catch(err => {
+                alert('Error uploading file: ' + err.message);
+                dropContent.style.display = 'block';
+                dropUploading.style.display = 'none';
+            });
+    }
+    
+    function uploadFile(file) {
+        return new Promise((resolve, reject) => {
+            // Validate file type
+            const allowedTypes = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'doc', 'docx', 'xls', 'xlsx'];
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (!allowedTypes.includes(ext)) {
+                reject(new Error('File type not allowed: ' + ext));
+                return;
+            }
+            
+            // Validate file size (16MB)
+            if (file.size > 16 * 1024 * 1024) {
+                reject(new Error('File too large. Max size is 16MB.'));
+                return;
+            }
+            
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('job_id', jobId);
+            formData.append('category', guessCategory(file.name));
+            
+            fetch('{{ url_for("file_upload") }}', {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                credentials: 'same-origin'
+            })
+            .then(response => {
+                const contentType = response.headers.get('content-type');
+                if (contentType && contentType.includes('application/json')) {
+                    return response.json().then(data => {
+                        if (data.success) {
+                            resolve();
+                        } else {
+                            reject(new Error(data.error || 'Upload failed'));
+                        }
+                    });
+                } else if (response.ok || response.redirected) {
+                    // Server returned HTML (redirect) - still counts as success
+                    resolve();
+                } else {
+                    reject(new Error('Upload failed: ' + response.status));
+                }
+            })
+            .catch(err => {
+                console.error('Upload error:', err);
+                reject(err);
+            });
+        });
+    }
+    
+    function guessCategory(filename) {
+        const ext = filename.split('.').pop().toLowerCase();
+        const name = filename.toLowerCase();
+        
+        if (['png', 'jpg', 'jpeg', 'gif'].includes(ext)) return 'photo';
+        if (name.includes('blueprint') || name.includes('drawing')) return 'blueprint';
+        if (name.includes('cut') && name.includes('list')) return 'cut_list';
+        if (name.includes('po') || name.includes('purchase')) return 'purchase_order';
+        if (name.includes('mill') && name.includes('cert')) return 'mill_cert';
+        if (name.includes('paint') && name.includes('cert')) return 'paint_cert';
+        if (name.includes('bol') || name.includes('lading')) return 'shipping';
+        
+        return 'other';
+    }
+})();
+</script>
+{% endif %}
+{% endblock %}

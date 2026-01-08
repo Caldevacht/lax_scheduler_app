@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% block title %}Files for {{ workcenter }} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📎 Files for {{ workcenter }}</h1>
+    <a href="{{ url_for('station', workcenter=workcenter.replace(' ', '_').replace('/', '_')) }}" class="btn btn-outline">← Back to Station</a>
+</div>
+
+<p class="info-text">These files have been sent specifically to this workcenter.</p>
+
+{% if files %}
+<div class="file-list">
+    {% for file in files %}
+    <div class="file-item">
+        <div class="file-icon">
+            {% if file.file_type in ['png', 'jpg', 'jpeg', 'gif'] %}
+            <img src="{{ url_for('static', filename='uploads/' + file.filename) }}" alt="{{ file.original_filename }}" class="file-thumbnail">
+            {% elif file.file_type == 'pdf' %}
+            📄
+            {% elif file.file_type in ['doc', 'docx'] %}
+            📝
+            {% elif file.file_type in ['xls', 'xlsx'] %}
+            📊
+            {% else %}
+            📁
+            {% endif %}
+        </div>
+        
+        <div class="file-details">
+            <h3>{{ file.original_filename }}</h3>
+            <div class="file-meta">
+                <span class="badge badge-category">{{ file.category_name }}</span>
+                {% if file.job_id %}
+                <a href="{{ url_for('job_detail', job_id=file.job_id) }}" class="job-link">
+                    Job #{{ file.job_number }}{{ file.job_addendum }}
+                </a>
+                {% endif %}
+            </div>
+            {% if file.description %}
+            <p class="file-desc">{{ file.description }}</p>
+            {% endif %}
+            <div class="file-footer">
+                <span>Uploaded by {{ file.uploaded_by }}</span>
+                <span>{{ file.uploaded_at }}</span>
+            </div>
+        </div>
+        
+        <div class="file-actions">
+            <a href="{{ url_for('static', filename='uploads/' + file.filename) }}" 
+               target="_blank" class="btn btn-primary">View</a>
+            <a href="{{ url_for('static', filename='uploads/' + file.filename) }}" 
+               download="{{ file.original_filename }}" class="btn btn-outline">Download</a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>No files have been sent to this workcenter yet.</p>
+</div>
+{% endif %}
+
+<style>
+.info-text {
+    color: var(--gray-600);
+    margin-bottom: 20px;
+}
+
+.file-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.file-item {
+    background: white;
+    border-radius: var(--border-radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    border-left: 4px solid var(--primary);
+}
+
+.file-icon {
+    font-size: 3em;
+    min-width: 80px;
+    text-align: center;
+}
+
+.file-thumbnail {
+    width: 80px;
+    height: 80px;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
+.file-details {
+    flex: 1;
+}
+
+.file-details h3 {
+    margin: 0 0 10px 0;
+    font-size: 1.1em;
+}
+
+.file-meta {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.badge-category {
+    background: var(--gray-200);
+    padding: 3px 10px;
+    border-radius: 10px;
+    font-size: 0.85em;
+}
+
+.job-link {
+    color: var(--primary);
+    font-weight: 500;
+}
+
+.file-desc {
+    color: var(--gray-600);
+    margin: 8px 0;
+    font-size: 0.95em;
+}
+
+.file-footer {
+    display: flex;
+    gap: 20px;
+    font-size: 0.85em;
+    color: var(--gray-500);
+}
+
+.file-actions {
+    display: flex;
+    gap: 10px;
+}
+
+@media (max-width: 768px) {
+    .file-item {
+        flex-direction: column;
+        text-align: center;
+    }
+    
+    .file-meta {
+        justify-content: center;
+    }
+    
+    .file-footer {
+        justify-content: center;
+    }
+}
+</style>
+{% endblock %}

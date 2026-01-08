@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+
+{% block title %}Receive Items - PO {{ po.po_number }} - LaX Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📦 Receive Items - PO {{ po.po_number }}</h1>
+    <a href="{{ url_for('po_detail', po_id=po.id) }}" class="btn btn-outline">← Back to PO</a>
+</div>
+
+<div class="po-info-bar">
+    <span><strong>Vendor:</strong> {{ po.vendor_name or 'Unknown' }}</span>
+    {% if po.job_id %}
+    <span><strong>Job:</strong> #{{ job.number }}{{ job.addendum }}</span>
+    {% endif %}
+</div>
+
+<form method="POST" class="receive-form">
+    <div class="form-section">
+        <h2>Receipt Information</h2>
+        
+        <div class="form-row">
+            <div class="form-group">
+                <label for="receipt_date">Receipt Date *</label>
+                <input type="date" id="receipt_date" name="receipt_date" value="{{ today }}" required>
+            </div>
+            
+            <div class="form-group">
+                <label for="packing_slip">Packing Slip #</label>
+                <input type="text" id="packing_slip" name="packing_slip" placeholder="Vendor packing slip number">
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label for="notes">Notes</label>
+            <input type="text" name="notes" placeholder="Optional notes about this delivery">
+        </div>
+    </div>
+    
+    <div class="form-section">
+        <h2>Items to Receive</h2>
+        <p class="form-help">Enter the quantity received for each item. Leave at 0 for items not in this delivery.</p>
+        
+        <table class="receive-table">
+            <thead>
+                <tr>
+                    <th>Item</th>
+                    <th>Category</th>
+                    <th>Ordered</th>
+                    <th>Previously Received</th>
+                    <th>Outstanding</th>
+                    <th>Receive Now</th>
+                    <th>Heat #</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in line_items %}
+                {% set outstanding = item.quantity_ordered - item.quantity_received %}
+                <tr class="{% if outstanding <= 0 %}row-complete{% endif %}">
+                    <td>
+                        <strong>{{ item.description }}</strong>
+                        <input type="hidden" name="item_id[]" value="{{ item.id }}">
+                    </td>
+                    <td>
+                        {% for code, name in po_item_categories %}
+                            {% if code == item.category %}{{ name }}{% endif %}
+                        {% endfor %}
+                    </td>
+                    <td>{{ item.quantity_ordered }} {{ item.unit }}</td>
+                    <td>{{ item.quantity_received }} {{ item.unit }}</td>
+                    <td>
+                        {% if outstanding > 0 %}
+                        <strong class="text-warning">{{ outstanding }} {{ item.unit }}</strong>
+                        {% else %}
+                        <span class="text-success">✓ Complete</span>
+                        {% endif %}
+                    </td>
+                    <td class="receive-cell">
+                        {% if outstanding > 0 %}
+                        <input type="number" name="qty_received[]" value="0" 
+                               min="0" max="{{ outstanding }}" step="0.01"
+                               class="receive-input">
+                        <span class="unit-label">{{ item.unit }}</span>
+                        <button type="button" class="btn btn-sm btn-outline" 
+                                onclick="this.previousElementSibling.previousElementSibling.value = {{ outstanding }}">
+                            All
+                        </button>
+                        {% else %}
+                        <input type="hidden" name="qty_received[]" value="0">
+                        <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <input type="text" name="heat_number[]" 
+                               value="{{ item.heat_number or '' }}" 
+                               placeholder="Heat #" class="heat-input">
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        
+        <div class="quick-actions">
+            <button type="button" class="btn btn-outline" onclick="receiveAll()">
+                Receive All Outstanding
+            </button>
+            <button type="button" class="btn btn-outline" onclick="clearAll()">
+                Clear All
+            </button>
+        </div>
+    </div>
+    
+    <div class="form-actions">
+        <button type="submit" class="btn btn-success btn-lg">📦 Record Receipt</button>
+        <a href="{{ url_for('po_detail', po_id=po.id) }}" class="btn btn-outline btn-lg">Cancel</a>
+    </div>
+</form>
+
+<style>
+.po-info-bar {
+    background: var(--gray-100);
+    padding: 15px 20px;
+    border-radius: var(--border-radius);
+    margin-bottom: 20px;
+    display: flex;
+    gap: 30px;
+}
+
+.receive-table {
+    width: 100%;
+    background: white;
+    border-radius: var(--border-radius);
+    border-collapse: collapse;
+}
+
+.receive-table th, .receive-table td {
+    padding: 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--gray-200);
+}
+
+.receive-table th {
+    background: var(--gray-100);
+}
+
+.row-complete {
+    background: rgba(40, 167, 69, 0.05);
+    opacity: 0.7;
+}
+
+.receive-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.receive-input {
+    width: 80px;
+    padding: 8px;
+    border: 2px solid var(--primary);
+    border-radius: var(--border-radius);
+    font-weight: 600;
+}
+
+.unit-label {
+    color: var(--gray-500);
+    font-size: 0.9em;
+}
+
+.heat-input {
+    width: 100px;
+    padding: 6px;
+    border: 1px solid var(--gray-300);
+    border-radius: var(--border-radius);
+}
+
+.text-warning {
+    color: #856404;
+}
+
+.text-success {
+    color: var(--success);
+}
+
+.text-muted {
+    color: var(--gray-400);
+}
+
+.quick-actions {
+    margin-top: 20px;
+    display: flex;
+    gap: 10px;
+}
+</style>
+
+<script>
+function receiveAll() {
+    document.querySelectorAll('.receive-input').forEach(input => {
+        input.value = input.max;
+    });
+}
+
+function clearAll() {
+    document.querySelectorAll('.receive-input').forEach(input => {
+        input.value = 0;
+    });
+}
+</script>
+{% endblock %}
